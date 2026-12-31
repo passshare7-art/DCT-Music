@@ -1919,18 +1919,32 @@ function songList(key, songs, o = {}) {
 
 /* ----- Listen now ----- */
 async function viewListen(my) {
-  loading();
-  const kinds = ['recent', 'newest', 'frequent', 'random'];
-  const res = await Promise.all(kinds.map(t => api('getAlbumList2', { type: t, size: 20 }).then(r => (r.albumList2 && r.albumList2.album) || [])));
-  if (!alive(my)) return;
-  const rows = [['Your playlists & recent tracks', res[0]], ['Explore YouTube Music', res[1]], ['New releases', res[2]], ['Charts · India', res[3]]].filter(r => r[1].length);
-  const radios = await loadRadios(true);
-  if (!alive(my)) return;
-  if (!rows.length && !radios.length) { view.innerHTML = empty('Music catalogue unavailable', 'Check your connection or search an installed source.') + '<button class="btn primary" onclick="document.getElementById(&quot;manage&quot;).click()">Add-ons &amp; QR</button>'; return; }
-  view.innerHTML = '<h1 class="h1">Listen now</h1>' + rows.map(([t, a]) =>
-    `<section><h2 class="h2">${t}</h2>${rowWrap(a.map(albumCard).join(''))}</section>`).join('') +
-    (radios.length ? `<section><h2 class="h2">Radio</h2>${rowWrap(radios.map(radioCard).join(''))}</section>` : '');
-  rowArrows(view);
+  const labels=['Your playlists & recent tracks','Explore YouTube Music','New releases','Charts · India','Top songs · Apple Music India'];
+  const rows=[[],[],[],[],[]];
+  const saved=DCT.get('lastIndia',{});
+  if(saved.rows&&Date.now()-saved.time<7*86400000){rows[4]=saved.rows.map(DCT.remember);labels[4]+=' (saved)'}
+  let left=5,appleError='';
+  function draw(){
+    if(!alive(my))return;
+    const any=rows.some(a=>a.length);
+    const issue=left===0&&rows.slice(1,4).every(a=>!a.length);
+    const error=issue?'YouTube Music · '+(DCT.diagnostics[1]||'No results')+(appleError?' / India chart · '+appleError:''):'';
+    const extra='<button class="btn primary" id="try-again">Retry</button> <button class="btn" id="add-link">Add-ons &amp; QR</button>';
+    const index=focusables(view).indexOf(document.activeElement);
+    view.innerHTML='<h1 class="h1">Listen now</h1>'+rows.map((items,i)=>items.length?('<section><h2 class="h2">'+labels[i]+'</h2>'+rowWrap(items.slice(0,20).map(albumCard).join(''))+'</section>'):'').join('')+
+      (issue?empty('Guest catalogue unavailable',error,extra):!any?empty('Loading music…','Guest mode · India'): '');
+    rowArrows(view);
+    if(issue){$('#try-again').onclick=()=>{DCT.retry();route()};$('#add-link').onclick=showSetup}
+    if(index>=0&&focusables(view)[index])focusables(view)[index].focus();
+  }
+  draw();
+  await Promise.all(['recent','newest','frequent','random','india'].map(async(t,i)=>{
+   try{
+    if(i===4){const result=await DCT.india();if(result.length){rows[i]=result;labels[i]='Top songs · Apple Music India'}else appleError='No songs'}
+    else rows[i]=(await api('getAlbumList2',{type:t,size:20})).albumList2.album
+   }catch(e){if(i===4)appleError='Unavailable'}
+   left--;draw()
+  }))
 }
 
 /* A row with a scroll arrow at each end (shown by the stylesheet only while the mouse or TV pointer is in use). The arrows are

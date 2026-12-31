@@ -1,4 +1,4 @@
-# DCT Music for LG webOS · 0.1.1 experimental
+# DCT Music for LG webOS · 0.1.2 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
@@ -11,3 +11,5 @@ Build using bash build.sh on Linux with GNU tar, ar, dpkg-deb. Alternative with 
 
 Offline checks: ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 8 -c:a flac /tmp/test.flac
 Then run node test.js (Node 20+). test.py is an optional Playwright smoke test, requires browser binaries and ffmpeg. Fixture checks exercise resolving and identifying silent FLAC, not speaker output. TV installation, real add-ons, QR scan, actual playback, live catalogue, Google and remote control all need validation. No private add-on URLs should be filed in bug reports.
+
+0.1.2 reduces guest response sizes and shows a separate Apple Music India public chart with a seven-day local cache. Test the offline Home scenarios using node test-home.js. No TV verification yet.

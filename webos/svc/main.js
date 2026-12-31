@@ -14,10 +14,10 @@ function fetchText(p,hops){
   if(u.protocol!=='https:'||u.username||u.password||u.port||hops>4||(!yt&&p.body))throw Error();
   const headers=p.probe?{Range:'bytes=0-63'}:{'Accept-Encoding':'identity'};
   if(yt){headers['User-Agent']='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36';headers.Origin=u.origin;headers['Content-Type']='application/json'}
-  const req=https.request(u.href,{method:p.body?'POST':'GET',headers,lookup:(host,opts,cb)=>{
+  const req=https.request({hostname:u.hostname,path:u.pathname+u.search,method:p.body?'POST':'GET',headers,lookup:(host,opts,cb)=>{
    require('dns').lookup(host,4,(e,ip)=>{
     if(e||!ip||/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|2[2-5]\d)\./.test(ip))return cb(Error());
-    cb(null,ip,4)
+    if(opts&&opts.all)cb(null,[{address:ip,family:4}]);else cb(null,ip,4)
    })
   }},r=>{
    if(r.statusCode>=300&&r.statusCode<400&&r.headers.location){
@@ -34,7 +34,31 @@ function fetchText(p,hops){
   req.on('error',reject);req.setTimeout(12000,()=>req.destroy(Error()));req.end(p.body||undefined)
  })
 }
-method('request',p=>fetchText(p,0));
+
+// Keep the large guest HTML and renderer trees out of Luna messages.
+function compact(page){
+ const out=[];
+ function walk(o){
+  if(!o||typeof o!=='object')return;
+  if(o.continuationCommand||o.nextContinuationData){out.push({continuationCommand:o.continuationCommand,nextContinuationData:o.nextContinuationData});return}
+  const r=o.musicTwoRowItemRenderer||o.musicResponsiveListItemRenderer;
+  if(!r){Object.keys(o).forEach(k=>walk(o[k]));return}
+  const cols=(r.flexColumns||[]).map(c=>(c.musicResponsiveListItemFlexColumnRenderer||{}).text);
+  const title=r.title||cols[0]||{},nav=r.navigationEndpoint||(title.runs||[])[0]&&title.runs[0].navigationEndpoint||{};
+  const art=((r.thumbnailRenderer||r.thumbnail||{}).musicThumbnailRenderer||{}).thumbnail||{};
+  const simple=t=>({simpleText:t&&(t.simpleText||(t.runs||[]).map(x=>x.text).join(''))||''});
+  out.push({musicResponsiveListItemRenderer:{title:simple(title),subtitle:simple(r.subtitle||cols[1]),flexColumns:cols.slice(0,3).map(t=>({musicResponsiveListItemFlexColumnRenderer:{text:simple(t)}})),fixedColumns:r.fixedColumns,playlistItemData:{videoId:(r.playlistItemData||{}).videoId},navigationEndpoint:{browseEndpoint:{browseId:(nav.browseEndpoint||{}).browseId},watchEndpoint:{videoId:(nav.watchEndpoint||{}).videoId}},thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:(art.thumbnails||[]).slice(-1)}}}}})
+ }
+ walk(page);return out
+}
+method('request',async p=>{
+ const body=await fetchText(p,0);
+ if(p.probe||new URL(p.url).hostname!=='music.youtube.com')return body;
+ if(!p.body)return (body.match(/"(?:INNERTUBE_API_KEY|INNERTUBE_CLIENT_VERSION|VISITOR_DATA)"\s*:\s*"[^"]+"/g)||[]).slice(0,12).join(',');
+ const data=JSON.parse(body);if(data.error)throw Error('HTTP '+data.error.code);
+ return JSON.stringify(compact(data))
+});
+
 function stop(){if(session){session.server.close();session=null}}
 method('close',()=>{stop();return true});
 method('poll',p=>{

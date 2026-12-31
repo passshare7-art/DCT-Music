@@ -12,7 +12,7 @@ function call(name,p={}){
   const B=window.webOSServiceBridge||window.PalmServiceBridge;
   if(!B)return no(Error('TV service unavailable'));
   const b=new B();pending.add(b);
-  const timer=setTimeout(()=>{pending.delete(b);b.cancel();no(Error('TV service timeout'))},18000);
+  const timer=setTimeout(()=>{pending.delete(b);try{b.cancel()}catch(e){}no(Error('TV service timeout'))},18000);
   b.onservicecallback=s=>{clearTimeout(timer);pending.delete(b);try{let r=JSON.parse(s);if(!r.returnValue)no(Error(/^HTTP \d+$/.test(r.errorText)?r.errorText:'Service unavailable'));else ok(r.data)}catch(e){no(Error('Invalid service response'))}};
   b.call('luna://com.dct.music.bridge/'+name,JSON.stringify(p))
  })
@@ -47,9 +47,9 @@ function parse(o,items=[],next=[]){
  if(o.nextContinuationData)next.push(o.nextContinuationData.continuation);
  const r=o.musicTwoRowItemRenderer||o.musicResponsiveListItemRenderer;
  if(r){
- const cols=(r.flexColumns||[]).map(x=>x.musicResponsiveListItemFlexColumnRenderer.text);
+ const cols=(r.flexColumns||[]).map(x=>(x.musicResponsiveListItemFlexColumnRenderer||{}).text);
  const head=r.title||cols[0],title=txt(head),by=r.subtitle||cols[1],artist=txt(by).split(' • ')[0];
- const nav=r.navigationEndpoint||((head||{}).runs||[{}])[0].navigationEndpoint||{};
+ const nav=r.navigationEndpoint||(((head||{}).runs||[])[0]||{}).navigationEndpoint||{};
  const b=(nav.browseEndpoint||{}).browseId||'',v=(r.playlistItemData||{}).videoId||(nav.watchEndpoint||{}).videoId;
  const a=((r.thumbnailRenderer||r.thumbnail||{}).musicThumbnailRenderer||{}).thumbnail;
  const img=a&&a.thumbnails&&a.thumbnails.slice(-1)[0];
@@ -69,7 +69,7 @@ async function browse(id){
  if(!id.startsWith('VL')||!next[0]||seen.has(next[0]))break;
  seen.add(next[0]);params={continuation:next[0]}
  }
- const results=unique(out);if(cache.size>32)cache.clear();cache.set(id,results);return results
+ const results=unique(out);if(cache.size>32)cache.clear();if(results.length)cache.set(id,results);return results
 }
 const list=(o,keys)=>Array.isArray(o)?o:keys.map(k=>o&&o[k]).find(Array.isArray)||[];
 const blocked=t=>t.drm||t.encrypted||t.decryptionKey||t.isDrm||t.licenseUrl;
@@ -195,6 +195,18 @@ async function disconnect(){
  if(token)await google({action:'revoke',token})
 }
 
+const diagnostics={};
+function reason(e){
+ const msg=String(e.message);
+ return /^(HTTP [0-9]{3}|TV service unavailable|TV service timeout|Service unavailable|Music catalogue unavailable|Invalid service response)$/.test(msg)?msg:'Network or response error'
+}
+async function india(){
+ const data=await json('https://rss.marketingtools.apple.com/api/v2/in/music/most-played/25/songs.json');
+ const rows=data.feed.results.filter(x=>x.id&&x.name).map(x=>remember({id:'in:'+x.id,title:x.name,name:x.name,artist:x.artistName||'',coverArt:safe(x.artworkUrl100)}));
+ if(rows.length){try{put('lastIndia',{time:Date.now(),rows})}catch(e){}}
+ return rows
+}
+function retry(){boot=null;cache.clear();Object.keys(diagnostics).forEach(k=>delete diagnostics[k])}
 async function api(method,p={}){
  const t=songs.get(p.id),fav=get('stars');
  if(/^private:/.test(p.id)&&['scrobble','star','unstar'].includes(method))return {};
@@ -202,7 +214,10 @@ async function api(method,p={}){
  case 'getAlbumList2':{
  const i=home.indexOf(p.type);let rows=[];
  if(i===0)rows=unique([...googleLists,...library,...get('recent')]);
- else if(i>0)rows=await browse(['','FEmusic_explore','FEmusic_new_releases','FEmusic_charts'][i]).catch(()=>[]);
+ else if(i>0){
+ try{rows=await browse(['','FEmusic_explore','FEmusic_new_releases','FEmusic_charts'][i]);diagnostics[i]=rows.length?'':'No matching items'}
+ catch(e){diagnostics[i]=reason(e)}
+ }
  else rows=unique([...library,...fav,...get('recent'),...songs.values()]);
  return {albumList2:{album:rows.slice(p.offset||0,(p.offset||0)+(p.size||20))}}
  }
@@ -236,5 +251,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();
