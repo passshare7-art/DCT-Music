@@ -124,7 +124,26 @@ function match(t,s){
  if(!shared.length&&diff===null&&a.length+b.length>0)return 0;
  return 10+shared.length*3+(diff!==null&&diff<4?2:0)+(t.album&&normalize(t.album)===normalize(s.album)?3:0)
 }
-async function selectTrack(a,t){
+const recentMatches=new Map();
+function selectTrack(a,t){
+ const k=JSON.stringify([a.key,tier(),t.title,t.artist,t.album,t.duration]);
+ const prev=recentMatches.get(k);
+ if(prev&&prev.until>Date.now())return prev.promise;
+ const entry={until:Date.now()+60000};
+ if(recentMatches.size>=60)recentMatches.delete(recentMatches.keys().next().value);
+ recentMatches.set(k,entry);
+ entry.promise=lookupTrack(a,t).then(hit=>{
+  if((hit.direct||!hit.raw)&&recentMatches.get(k)===entry)recentMatches.delete(k);
+  return hit
+ },err=>{if(recentMatches.get(k)===entry)recentMatches.delete(k);throw err});
+ return entry.promise
+}
+function prepare(t){
+ if(!t||t.source||!t.title||/^private:/.test(t.id))return;
+ const a=addons.find(x=>x.on);
+ if(a&&!a.catalog&&!(a.until>Date.now()))return selectTrack(a,t).catch(()=>null)
+}
+async function lookupTrack(a,t){
  const title=cleanTitle(t.title),artist=String(t.artist||'').split(/[,;&•]/)[0].trim();
  const queries=new Set([title,(title+' '+artist).trim(),t.title]);
  let count=0;
@@ -149,11 +168,13 @@ function artwork(id,size=480){
   u.pathname=u.pathname.replace(/=w\d+-h\d+(?=-|$)/,'=w'+n+'-h'+n);
  return u.href
 }
-async function resolve(t,onMatch){
+async function resolve(t,onMatch,stage){
  let issue='Install a compatible add-on in Settings';
  for(let a of addons.filter(x=>x.on&&(!t.source||t.source===x.key))){
  try{
+ if(stage)stage('match');
  const s=t.source?t:await selectTrack(a,t);
+ if(stage)stage('stream');
  if(s.direct){if(onMatch)onMatch(s);return s.direct}
  if(!s.raw)continue;
  const res=await json(endpoint(a,'stream',s.raw,options())),d=res.data||res;
@@ -217,6 +238,7 @@ async function personal(id){
  })
 }
 async function disconnect(){
+ recentMatches.clear();
  const token=googleToken;googleToken='';googleSession++;
  googleLists=[];googleTracks.clear();
  for(const id of songs.keys())if(/^(g:|private:)/.test(id))songs.delete(id);
@@ -279,5 +301,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

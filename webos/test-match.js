@@ -17,5 +17,6 @@ global.fetch=async u=>{
  for(const name of ['remix','live','karaoke','reprise','cover'])assert.equal(m.match(source,{...hit,title:'Gehra Hua '+name}),0);
  assert.equal(await m.resolve(source),'https://example.invalid/test.flac');
  assert.deepEqual(queries,['Gehra Hua','Gehra Hua Shashwat Sachdev']);
+ const t={...source,title:"Gehra Hua",album:"Test"};queries.length=0;await Promise.all([m.prepare(t),m.resolve(t)]);assert.equal(queries.length,2);queries.length=0;await m.resolve(t);assert.equal(queries.length,0);console.log("PASS shared lookup and repeat play with zero search calls");
  console.log('PASS multi-artist matching, movie suffix, wrong edition rejection and query retry')
 })()

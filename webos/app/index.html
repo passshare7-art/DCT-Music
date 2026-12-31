@@ -1526,13 +1526,25 @@ function playList(songs, index = 0, forceShuffle = false) {
   loadAt(P.i,true,true);
   syncModes();
 }
-let dctLoading=false,dctFailed=false;
+let dctLoading=false,dctFailed=false,startup=null;
+function playbackStarted(){
+ const x=startup;
+ if(!x||x.ticket!==dctSeq||x.track!==cur()||!x.url)return;
+ startup=null;
+ const now=Date.now(),secs=n=>(n/1000).toFixed(1)+'s';
+ const label=$('#np-status');
+ label.textContent='Match '+secs(x.match-x.start)+' · Link '+secs(x.link-x.match)+' · Buffer '+secs(now-x.link);
+ setTimeout(()=>{if(x.ticket===dctSeq)label.textContent=''},12000);
+ DCT.verify(x.url).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;paintMeta()}}).catch(()=>{});
+}
+
 async function loadAt(i, autoplay = true, openPlayer=false) {
   if (i < 0 || i >= P.queue.length) return;
   P.i = i; P.scrobbled = false;
   const s = P.queue[i];
 
   const ticket=++dctSeq;
+  const timing=startup={ticket,track:s,start:Date.now()};
   dctLoading=true;dctFailed=false;s.dctQuality='';
   $('#np-status').textContent='Finding audio…';
   if(openPlayer&&!$('#np').classList.contains('open'))setNP(true);
@@ -1541,10 +1553,13 @@ async function loadAt(i, autoplay = true, openPlayer=false) {
     const u=await DCT.resolve(s,matched=>{
      if(ticket!==dctSeq||cur()!==s)return;
      for(const key of ['album','artist','duration','coverArt'])if(!s[key]&&matched[key])s[key]=matched[key];
+    },phase=>{
+     if(ticket!==dctSeq)return;
+     if(phase==='stream'){timing.match=Date.now();$('#np-status').textContent='Getting stream…'}
     });if(ticket!==dctSeq||cur()!==s)return;
     if(audio.hint!==undefined)audio.hint={radio:true};
-    audio.src=u;dctLoading=false;$('#np-status').textContent='';
-    DCT.verify(u).then(v=>{if(v&&ticket===dctSeq){s.dctQuality=v;paintMeta()}}).catch(()=>{});
+    timing.link=Date.now();timing.match=timing.match||timing.link;timing.url=u;
+    $('#np-status').textContent='Buffering…';audio.src=u;dctLoading=false;
   }catch(e){if(ticket===dctSeq){dctLoading=false;dctFailed=true;$('#np-status').textContent=e.message+' · Play to retry';toast(e.message)}return}
   if (autoplay) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); }
   paintMeta(); markCurrent(); renderQueue();
@@ -1661,7 +1676,7 @@ audio.addEventListener('timeupdate', () => {
 });
 audio.addEventListener('loadedmetadata', paintProgress);
 setInterval(() => { if (!audio.paused) paintProgress(); }, 250);
-audio.addEventListener('playing', () => { P.errors = 0; });
+audio.addEventListener('playing', () => { P.errors = 0; playbackStarted(); });
 audio.addEventListener('ended', () => { if (cur() && cur().radio) { toast('The station stopped. Press play to try again.'); return; } next(true); });
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src')) return;
@@ -2346,6 +2361,7 @@ async function viewAlbum(my, id) {
   const a = r.album;
   if (!alive(my)) return;
   let songs = a.song || [];
+  if(songs.length===1)DCT.prepare(songs[0]);
   const total = songs.reduce((n, s) => n + (s.duration || 0), 0);
   const discs = {};
   songs.forEach((s, i) => { (discs[s.discNumber || 1] = discs[s.discNumber || 1] || []).push(i); });
