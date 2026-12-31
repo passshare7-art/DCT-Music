@@ -1,0 +1,4 @@
+DCT Music uses adapted Couchtunes source (https://github.com/CaptechOmar/Couchtunes), MIT. See LICENSE for terms.
+QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT, https://github.com/kazuhikoarase/qrcode-generator
+ogg-opus-decoder, Copyright (c) Ethan Halsall, MIT, https://github.com/eshaz/wasm-audio-decoders
+The MIT permission and warranty text in LICENSE also applies to these components.

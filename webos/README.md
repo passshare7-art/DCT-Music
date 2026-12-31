@@ -1,0 +1,13 @@
+# DCT Music for LG webOS · 0.1.0 experimental
+Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
+
+Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
+
+Guest discovery uses the unofficial YouTube Music web interface, which can change. Optional Google TV device flow needs your registered TV client credentials, entered directly on TV. Session-only, reconnect after restart. No personalized Home or Supermix. Disconnect attempts revocation. The library can show YouTube playlists and likes when permitted.
+
+Experimental compatibility subset for JSON manifest/search/stream and catalog.json over HTTPS. No DRM, custom-header playback, signed player protocols, JS add-ons, HLS quality selection or audio transcoding. Matching and FLAC STREAMINFO inspection are best effort. No bit-perfect output claim. No playback rights included.
+
+Build using bash build.sh on Linux with GNU tar, ar, dpkg-deb. Alternative with LG CLI: ares-package app svc -o dist. Current IPK is manually packaged. Node service requires webos-service provided by webOS. Actual minimum supported firmware unknown.
+
+Offline checks: ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 8 -c:a flac /tmp/test.flac
+Then run node test.js (Node 20+). test.py is an optional Playwright smoke test, requires browser binaries and ffmpeg. Fixture checks exercise resolving and identifying silent FLAC, not speaker output. TV installation, real add-ons, QR scan, actual playback, live catalogue, Google and remote control all need validation. No private add-on URLs should be filed in bug reports.

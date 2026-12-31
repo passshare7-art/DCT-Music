@@ -1,0 +1,1 @@
+{"id":"com.dct.music.bridge","engine":"node","services":[{"name":"com.dct.music.bridge","commands":[{"name":"request"},{"name":"pair"},{"name":"poll"},{"name":"close"}]}]}
