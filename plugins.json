@@ -5,17 +5,18 @@
     "authors": [
       "DCT"
     ],
-    "version": 1,
+    "version": 2,
     "status": 1,
     "apiVersion": 1,
     "language": "en",
     "tvTypes": [
-      "Others"
+      "Others",
+      "Music"
     ],
-    "description": "Personal audio library and FLAC test",
+    "description": "Online lossless music (Archive.org 24-bit FLAC, Audius songs/albums/artists/playlists), BitChord & LastWave HTTP add-ons, custom catalog.json, real FLAC header verification, and public YouTube playlist matching.",
     "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
-    "fileSize": 18031,
-    "fileHash": "sha256-4473843662e0496ddaa85b9f3ad915a7d689a9dd33b34755b6af13966ee8bb81",
+    "fileSize": 111278,
+    "fileHash": "sha256-f4a132977a490df7ddfb60ed3efda15276b40e5ef7ce1e61b7ea611a5505068f",
     "repositoryUrl": "https://github.com/passshare7-art/DCT-Music"
   }
 ]

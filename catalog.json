@@ -1,14 +1,25 @@
 {
+  "name": "DCT Music Default Catalog",
+  "version": "2",
   "tracks": [
     {
       "id": "test",
       "title": "FLAC test - 5 seconds",
       "artist": "DCT",
+      "album": "Lossless Verification",
+      "notes": "Start at low volume. 24-bit / 44.1 kHz stereo FLAC reference tone.",
+      "duration": 5.0,
+      "lists": [
+        "Verification Tests"
+      ],
       "sources": [
         {
           "codec": "FLAC",
           "bits": 24,
           "hz": 44100,
+          "channels": 2,
+          "duration": 5.0,
+          "label": "Reference tone",
           "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/test.flac"
         }
       ]
