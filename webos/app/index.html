@@ -772,7 +772,37 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
 #setup h1{font-size:2.2rem;margin-bottom:.7em}#setup button,#setup input{color:white;background:#292c39;padding:.75em 1em;border:0;border-radius:.7em;margin:.25em;font:inherit}
 #setup input{width:65%}#setup :focus{outline:3px solid white;background:#ce244c}#qr{float:right;margin-left:2rem}#qr img{width:24vw;image-rendering:pixelated}
 #setup p{margin:1em 0;color:#d3d4dd}#setup #providers{clear:both;padding-top:1rem}
-</style><script src="qrcode.js"></script><script src="music.js"></script></head>
+</style><script src="qrcode.js"></script><script src="music.js"></script><style>
+/* The transport belongs to the app shell, outside the routed view. */
+#dock{flex:none;margin:0 3vw 2.1vh;padding:1.25vh 1.5vw 1.55vh 1vw;display:flex;align-items:center;position:relative;background:#19191ff5;color:#fff;border-radius:1.05rem;box-shadow:0 .4rem 1.5rem #0003;overflow:hidden}
+#dock button{color:inherit;border-radius:.7rem;padding:.4rem .68rem;margin:0 .14rem;min-height:3rem}
+#dock button:hover,#dock button:focus{background:white;color:#111;outline:none}
+#dock #dock-open{display:flex;align-items:center;min-width:0;text-align:left;flex:1;margin-right:2vw}
+#dock img{height:7vh;width:7vh;object-fit:cover;border-radius:.42rem;margin-right:1rem}
+#dock strong,#dock small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dock strong{font-size:1.04rem}#dock small{opacity:.7;font-size:.85rem;margin-top:.16rem}
+#dock .clock{font-size:.87rem;font-variant-numeric:tabular-nums;margin-right:1.5vw;white-space:nowrap;color:#ddd}
+#dock .seek-fill{position:absolute;bottom:0;left:0;height:.32vh;background:#ff5274}
+#dock .ib{width:3rem;height:3rem}#dock .i{width:1.4rem;height:1.4rem}
+#dock .dock-text{min-width:0}
+#dock-open:after{content:'⌃';font-size:1.5rem;margin-left:1.2rem}
+#np:not(.lymode) .np-body{padding:5vh 7vw 15vh;grid-template-columns:45% 1fr;gap:5vw}
+#np:not(.lymode) .np-art{width:35vw;height:35vw;max-height:65vh;max-width:65vh}
+#np:not(.lymode) .np-side{max-width:38vw}
+#np:not(.lymode) .np-t{font-size:clamp(1.75rem,3.1vw,3rem);line-height:1.1}
+#np:not(.lymode) .np-a{margin-top:.52rem;font-size:1.24rem}
+#np:not(.lymode) .np-al{margin-top:.38rem;color:#ffffffbf}
+#np:not(.lymode) .np-bar{position:absolute;left:5.5vw;right:5.5vw;bottom:5.2vh;max-width:none;width:auto;font-size:1rem;gap:1.1rem;color:#fff}
+#np:not(.lymode) .seek{--th:.33rem;--th-on:.55rem;--groove:#ffffff45}
+#np:not(.lymode) .np-ctl{width:100%;max-width:none}
+#np:not(.lymode) .np-act{justify-content:center;gap:1.7rem}
+#np:not(.lymode) .np-ctl .big{background:white;color:#15151a;border-radius:50%}
+#np:not(.lymode) .np-ctl .big:focus{box-shadow:0 0 0 .19rem #19191f,0 0 0 .32rem white}
+#np:not(.lymode) .np-ctl .big svg{width:55%;height:55%}
+#np.qmode .np-q{max-height:24vh}
+#np.qmode .np-t,#np.qmode .np-a{-webkit-line-clamp:1}
+#np-status{font-size:.78rem}
+</style></head>
 <body>
 
 <!-- icon sprite -->
@@ -823,6 +853,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
   <div class="mainwrap">
     <main id="view" tabindex="-1"></main>
   </div>
+<footer id="dock" hidden aria-label="Current track">
+<button id="dock-open" data-act="np" aria-label="Return to Now Playing"><img class="js-art" alt="" hidden><span class="dock-text"><strong class="js-title"></strong><small class="js-sub"></small></span></button>
+<span class="clock"><span class="js-cur">0:00</span> / <span class="js-dur">0:00</span></span>
+<button class="ib" data-act="prev" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
+<button class="ib" data-act="toggle" aria-label="Play or pause"><svg class="i ic-play"><use href="#i-play"/></svg><svg class="i ic-pause"><use href="#i-pause"/></svg></button>
+<button class="ib" data-act="next" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button>
+<button class="ib" data-act="queue" aria-label="Up next"><svg class="i"><use href="#i-queue"/></svg></button>
+<i class="seek-fill"></i></footer>
 </div>
 
 <!-- Up next -->
@@ -1150,6 +1188,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
     getAttribute(n) { return n === 'src' ? this._src : this.el.getAttribute(n); }
     removeAttribute(n) { if (n === 'src') { this._stopOpus(); this._src = null; this.mode = 'native'; this.hint = null; } this.el.removeAttribute(n); }
     load() { if (this.mode === 'native') this.el.load(); }
+    get ended() { return this.mode==='native'?this.el.ended:this._ended; }
     get paused() { return this.mode === 'native' ? this.el.paused : !this._playing; }
     get duration() { return this.mode === 'native' ? this.el.duration : ((this._hint && this._hint.duration) || this._dur || NaN); }
     get volume() { return this._vol; }
@@ -1510,8 +1549,16 @@ function shuffled(arr) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+function reopenTrack(track){
+ const current=cur();
+ if(!track||!current||!track.id||current.id!==track.id||dctFailed||(!dctLoading&&audio.ended))return false;
+ if(queueOpen())setQueue(false);
+ setNP(true);
+ return true;
+}
 function playList(songs, index = 0, forceShuffle = false) {
   if (!songs || !songs.length) return;
+  if(!forceShuffle&&reopenTrack(songs[index]))return;
   noteSongs(songs);
   if (forceShuffle) P.shuffle = true;
   if (P.shuffle) {
@@ -1534,7 +1581,7 @@ function playbackStarted(){
  const now=Date.now(),secs=n=>(n/1000).toFixed(1)+'s';
  const label=$('#np-status');
  label.textContent='Match '+secs(x.match-x.start)+' · Link '+secs(x.link-x.match)+' · Buffer '+secs(now-x.link);
- setTimeout(()=>{if(x.ticket===dctSeq)label.textContent=''},12000);
+ setTimeout(()=>{if(x.ticket===dctSeq)label.textContent=''},5000);
  DCT.verify(x.url).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;paintMeta()}}).catch(()=>{});
 }
 
@@ -1618,6 +1665,7 @@ function setArt(el, url, original) {
 }
 function paintMeta() {
   const s = cur();
+  $('#dock').hidden=!s;
   $$('.js-title').forEach(e => { e.textContent = s ? s.title : 'Not playing'; });
   $$('.js-sub').forEach(e => { e.textContent = s ? s.artist||'' : ''; });
   $$('.js-album').forEach(e => { e.textContent = s ? [s.album,s.dctQuality].filter(Boolean).join(' · ') : ''; });
@@ -1679,7 +1727,8 @@ setInterval(() => { if (!audio.paused) paintProgress(); }, 250);
 audio.addEventListener('playing', () => { P.errors = 0; playbackStarted(); });
 audio.addEventListener('ended', () => { if (cur() && cur().radio) { toast('The station stopped. Press play to try again.'); return; } next(true); });
 audio.addEventListener('error', () => {
-  if (!audio.getAttribute('src')) return;
+  if (!audio.getAttribute('src')||dctLoading) return;
+  dctFailed=true;startup=null;$('#np-status').textContent='Playback failed · Play to retry';
   if (cur() && cur().radio) { toast("Couldn't play this station. It may be offline."); return; }
   P.errors++;
   if (P.errors <= 2 && P.i + 1 < P.queue.length) { toast("Couldn't play that track. Skipping."); setTimeout(() => next(false), 600); }
@@ -2733,10 +2782,13 @@ window.addEventListener('hashchange', route);
 
 /* ---------- actions (event delegation) ---------- */
 async function playAlbumById(id) {
+  if(cur()&&cur().id===id&&reopenTrack(cur()))return;
   try { const r = await api('getAlbum', { id }); playList(r.album.song || [], 0); }
   catch (e) { toast(e.message); }
 }
 document.addEventListener('click', e => {
+  const art=e.target.closest('a.art,a.t');
+  if(art&&cur()&&art.getAttribute('href')===href('album',cur().id)&&reopenTrack(cur())){e.preventDefault();return}
   const t = e.target.closest('[data-act],.trk,.qi,[data-theme-set],[data-q],[data-sb],[data-sf],[data-ktab]');
   if (!t) return;
   if (t.dataset.themeSet) { setTheme(t.dataset.themeSet); return; }
@@ -2747,7 +2799,7 @@ document.addEventListener('click', e => {
   const act = t.dataset.act;
   if (!act) {
     if (t.classList.contains('trk')) { const L = LISTS[t.dataset.list]; if (L) playList(L, +t.dataset.i); }
-    else if (t.classList.contains('qi')) { loadAt(+t.dataset.qi); }
+    else if (t.classList.contains('qi')) { const i=+t.dataset.qi;if(!reopenTrack(P.queue[i]))loadAt(i); }
     return;
   }
   switch (act) {
@@ -3014,8 +3066,20 @@ function spatial(dir) {
     if (dir === 'down' && from === kb) { go($('#seg-theme button.on') || $('#seg-theme button')); return; }
     if (from === kb) return;
   }
+  if(layer===document.body&&dir==='up'&&from.closest('#tabs')&&!$('#dock').hidden){go($('#dock-open'));return}
   if (layer === document.body && dir === 'down' && from.matches('.alb .by')) {   // artist link -> back to Play
     const pb = $('.alb .btn.primary'); if (pb) { go(pb); return; }
+  }
+  if(layer===document.body&&from.closest('#dock')){
+    const buttons=$$('#dock button');
+    if(dir==='up'){if(lastEl&&view.contains(lastEl))go(lastEl);else focusTabs()}
+    else if(dir==='left'||dir==='right')go(buttons[(buttons.indexOf(from)+(dir==='left'?-1:1)+buttons.length)%buttons.length]);
+    return;
+  }
+  if(layer===npEl&&!npEl.classList.contains('lymode')){
+    if(dir==='down'&&from.closest('.np-act')){go($('.np-bar .js-seek',npEl));return}
+    if(dir==='up'&&from.matches('.js-seek')){go($('.np-ctl [data-act="toggle"]',npEl));return}
+    if(dir==='down'&&from.closest('.np-ctl')){go($('#np-lyrics'));return}
   }
   if (layer !== document.body) {
     if (layer === npEl && npEl.classList.contains('lymode') && (dir === 'left' || dir === 'right') && from.closest('.np-ctl,.np-act')) {
@@ -3089,6 +3153,7 @@ function spatial(dir) {
       }
     }
   }
+  if(!target&&dir==='down'&&layer===document.body&&!$('#dock').hidden)target=$('#dock-open');
   if (target) go(target);
 }
 
@@ -3192,8 +3257,9 @@ function goBack() {
   if (!$('#settings').hidden) { closeSettings(); return true; }
   if (queueOpen()) { setQueue(false); return true; }
   if (inLyrics()) { setLyrics(false); return true; }
-  if (npEl.classList.contains('open')) { setNP(false); return true; }
+  if (npEl.classList.contains('open')) { setNP(false);if(cur())go($('#dock-open'));return true; }
   const a = document.activeElement, h = location.hash || '#/listen';
+  if(a&&a.closest&&a.closest('#dock')){if(lastEl&&view.contains(lastEl))go(lastEl);else focusTabs();return true}
   if (a && a.id === 'q2' && !a.readOnly) { stopEdit(a); return true; }
   if (!TV) {
     if (typing(a)) { a.blur(); return true; }

@@ -1,4 +1,4 @@
-# DCT Music for LG webOS · 0.1.5 experimental
+# DCT Music for LG webOS · 0.1.6 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
@@ -16,3 +16,4 @@ Then run node test.js (Node 20+). test.py is an optional Playwright smoke test, 
 0.1.3 adds title-first matching, multi-artist credits, soundtrack suffix handling and correct empty durations. Test with node test-match.js.
 0.1.4 opens Now Playing on selection, requests larger art with fallback and fills missing metadata from the matched recording. node test-player.js runs mocked controls and artwork checks.
 0.1.5 begins metadata lookup with the first enabled add-on when opening a single-track detail page. Reuses matching IDs in RAM for 60 seconds. Audio URL requests remain on demand. Startup timings are app-side estimates through the playing event.
+0.1.6 moves normal Now Playing seek to the bottom, keeps the existing lyrics view and adds an app-wide mini-player. Back minimizes to the strip. OK reopens the same playback session. Up from the navigation bar jumps to the strip. Resume is in-session only. Run node test-dock.js.
