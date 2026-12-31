@@ -137,18 +137,30 @@ async function selectTrack(a,t){
  }
  throw Error(count?'Different recording · try Search by title':'No add-on results · try Search by title')
 }
-async function resolve(t){
+function bestThumbnail(t){return (Object.values(t||{}).sort((a,b)=>b.width-a.width)[0]||{}).url}
+function artwork(id,size=480){
+ const original=safe(id);if(!original)return '';
+ const u=new URL(original);
+ if(u.search||u.hash)return original;
+ const n=size>=600?1200:size>=300?600:size>=120?300:100;
+ if(/(^|\.)mzstatic\.com$/i.test(u.hostname))
+  u.pathname=u.pathname.replace(/\/\d+x\d+(bb|cc|sr)(\.[a-z]+)$/i,'/'+n+'x'+n+'$1$2');
+ else if(/(^|\.)googleusercontent\.com$|(^|\.)ggpht\.com$/i.test(u.hostname))
+  u.pathname=u.pathname.replace(/=w\d+-h\d+(?=-|$)/,'=w'+n+'-h'+n);
+ return u.href
+}
+async function resolve(t,onMatch){
  let issue='Install a compatible add-on in Settings';
  for(let a of addons.filter(x=>x.on&&(!t.source||t.source===x.key))){
  try{
  const s=t.source?t:await selectTrack(a,t);
- if(s.direct)return s.direct;
+ if(s.direct){if(onMatch)onMatch(s);return s.direct}
  if(!s.raw)continue;
  const res=await json(endpoint(a,'stream',s.raw,options())),d=res.data||res;
  if(blocked(res)||blocked(d))continue;
  const candidates=list(d,['streams','sources']).concat(d).filter(x=>!blocked(x)&&direct(x)&&!Object.keys(x.headers||{}).length);
  candidates.sort((x,y)=>Number(y.bitDepth||0)-Number(x.bitDepth||0));
- if(candidates.length)return direct(candidates[0]);
+ if(candidates.length){if(onMatch)onMatch(s);return direct(candidates[0])}
  issue='No supported direct audio stream'
  }catch(e){issue=/^(HTTP|Different recording|No add-on results)/.test(e.message)?e.message:'Source unavailable'}
  }
@@ -183,7 +195,7 @@ async function signIn(client,secret,notify){
   googleToken=result.access_token;
   const all=await pages('playlists',{mine:'true'});
   if(session!==googleSession)return;
-  googleLists=[{id:'g:LL',name:'Liked videos',title:'Liked videos'},...all.map(x=>({id:'g:'+x.id,name:x.snippet.title,title:x.snippet.title,coverArt:safe(((x.snippet.thumbnails||{}).medium||{}).url)}))];
+  googleLists=[{id:'g:LL',name:'Liked videos',title:'Liked videos'},...all.map(x=>({id:'g:'+x.id,name:x.snippet.title,title:x.snippet.title,coverArt:safe(bestThumbnail(x.snippet.thumbnails))}))];
   googleLists.forEach(remember);return
  }
  throw Error('Authorization expired')
@@ -200,7 +212,7 @@ async function pages(resource,query){
 async function personal(id){
  const rows=await pages('playlistItems',{playlistId:id.slice(2)});
  return rows.filter(x=>x.snippet.resourceId.videoId).map(x=>{
- const s=x.snippet,t={id:'private:'+s.resourceId.videoId,title:s.title,name:s.title,artist:(s.videoOwnerChannelTitle||'').replace(/ - Topic$/,''),coverArt:safe(((s.thumbnails||{}).medium||{}).url)};
+ const s=x.snippet,t={id:'private:'+s.resourceId.videoId,title:s.title,name:s.title,artist:(s.videoOwnerChannelTitle||'').replace(/ - Topic$/,''),coverArt:safe(bestThumbnail(s.thumbnails))};
  googleTracks.set(t.id,t);return remember(t)
  })
 }
@@ -267,5 +279,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

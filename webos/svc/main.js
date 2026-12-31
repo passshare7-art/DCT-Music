@@ -47,7 +47,7 @@ function compact(page){
   const title=r.title||cols[0]||{},nav=r.navigationEndpoint||(title.runs||[])[0]&&title.runs[0].navigationEndpoint||{};
   const art=((r.thumbnailRenderer||r.thumbnail||{}).musicThumbnailRenderer||{}).thumbnail||{};
   const simple=t=>({simpleText:t&&(t.simpleText||(t.runs||[]).map(x=>x.text).join(''))||''});
-  out.push({musicResponsiveListItemRenderer:{title:simple(title),subtitle:simple(r.subtitle||cols[1]),flexColumns:cols.slice(0,3).map(t=>({musicResponsiveListItemFlexColumnRenderer:{text:simple(t)}})),fixedColumns:r.fixedColumns,playlistItemData:{videoId:(r.playlistItemData||{}).videoId},navigationEndpoint:{browseEndpoint:{browseId:(nav.browseEndpoint||{}).browseId},watchEndpoint:{videoId:(nav.watchEndpoint||{}).videoId}},thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:(art.thumbnails||[]).slice(-1)}}}}})
+  out.push({musicResponsiveListItemRenderer:{title:simple(title),subtitle:simple(r.subtitle||cols[1]),flexColumns:cols.slice(0,3).map(t=>({musicResponsiveListItemFlexColumnRenderer:{text:simple(t)}})),fixedColumns:r.fixedColumns,playlistItemData:{videoId:(r.playlistItemData||{}).videoId},navigationEndpoint:{browseEndpoint:{browseId:(nav.browseEndpoint||{}).browseId},watchEndpoint:{videoId:(nav.watchEndpoint||{}).videoId}},thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:(art.thumbnails||[]).slice().sort((a,b)=>b.width-a.width).slice(0,1)}}}}})
  }
  walk(page);return out
 }
