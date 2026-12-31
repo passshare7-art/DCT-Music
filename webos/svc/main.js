@@ -46,15 +46,18 @@ method('pair',()=>new Promise((resolve,reject)=>{
  const lan=[].concat(...Object.values(os.networkInterfaces())).find(x=>!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address));
  if(!lan)throw Error();
  const path='/'+crypto.randomBytes(24).toString('hex'),key=crypto.randomBytes(20).toString('hex');
+ const nonce=crypto.randomBytes(24).toString('hex');
  let host;
  const server=http.createServer((r,w)=>{
   w.setHeader('Cache-Control','no-store');w.setHeader('Referrer-Policy','no-referrer');w.setHeader('Content-Security-Policy',"default-src 'none';style-src 'unsafe-inline';form-action 'self';frame-ancestors 'none'");
   if(!session||session.key!==key||r.headers.host!==host||r.url!==path){w.writeHead(404);return w.end()}
   w.setHeader('Content-Type','text/html;charset=utf-8');
-  if(r.method==='GET')return w.end('<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#14141b;color:white;font:18px system-ui;margin:10%}input,button{width:100%;padding:15px;border:0;border-radius:12px;margin:12px 0;font:inherit}button{background:#fa4761;color:white}</style><h2>DCT Music</h2>Trusted Wi-Fi only · HTTP is unencrypted<form method="post"><input type="url" required autocomplete="off" name="link" placeholder="HTTPS manifest or playlist"><button>Send to TV</button></form>');
-  if(r.method!=='POST'||r.headers.origin!=='http://'+host||Number(r.headers['content-length'])>16000){w.writeHead(403);return w.end()}
+  if(r.method==='GET')return w.end('<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#14141b;color:white;font:18px system-ui;margin:10%}input,button{width:100%;padding:15px;border:0;border-radius:12px;margin:12px 0;font:inherit}button{background:#fa4761;color:white}</style><h2>DCT Music</h2>Trusted Wi-Fi only · HTTP is unencrypted<form method="post"><input type="hidden" name="nonce" value="'+nonce+'"><input type="url" required autocomplete="off" name="link" placeholder="HTTPS manifest or playlist"><button>Send to TV</button></form>');
+  if(r.method!=='POST'||(r.headers.origin&&r.headers.origin!=='null'&&r.headers.origin!=='http://'+host)||Number(r.headers['content-length'])>16000){w.writeHead(403);return w.end("Request rejected. Scan a fresh TV code and use the original page.")}
   let b='';r.on('data',c=>{b+=c;if(b.length>16000)r.destroy()}).on('end',()=>{
-   const v=require('querystring').parse(b).link;
+   const fields=require('querystring').parse(b);
+   if(fields.nonce!==nonce){w.writeHead(403);return w.end('Pairing expired. Scan a new code on your TV.')}
+   const v=fields.link;
    if(!session||session.key!==key||session.value||typeof v!=='string'||!/^https:\/\//.test(v))return w.end('Invalid or expired');
    session.value=v;w.end('Sent. Confirm on your TV.')
   })

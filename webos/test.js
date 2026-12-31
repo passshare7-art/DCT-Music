@@ -36,7 +36,22 @@ global.fetch=async(url,opt)=>{
  const run=(k,payload={})=>new Promise(resolve=>methods[k]({payload,respond:r=>resolve(r.data)}));
  const p=await run('pair'),u=new URL(p.url);
  const qr=require('./app/qrcode.js')(0,'M');qr.addData(p.url);qr.make();assert(qr.createImgTag().includes('data:image'));
- await new Promise((ok,no)=>{let r=require('http').request({host:'127.0.0.1',port:u.port,path:u.pathname,method:'POST',headers:{Host:u.host,Origin:u.origin}},res=>{res.resume();res.on('end',ok)});r.on('error',no);r.end('link='+encodeURIComponent(src))});
+
+ function phone(method,origin,nonce){
+  return new Promise((ok,no)=>{
+   const headers={Host:u.host,'Content-Type':'application/x-www-form-urlencoded'};
+   if(origin)headers.Origin=origin;
+   const r=require('http').request({host:'127.0.0.1',port:u.port,path:u.pathname,method,headers},res=>{
+    let body='';res.on('data',c=>body+=c);res.on('end',()=>ok({body,status:res.statusCode}))
+   });r.on('error',no);r.end(method==='GET'?undefined:new URLSearchParams({nonce,link:src}).toString())
+  })
+ }
+ const page=await phone('GET'),nonce=page.body.match(/name="nonce" value="([a-f0-9]+)"/)[1];
+ assert.equal((await phone('POST','https://foreign.invalid',nonce)).status,403);
+ for(const origin of ['null',undefined,u.origin])assert.equal((await phone('POST',origin,'bad')).status,403);
+ assert.equal(await run('poll',p),'');
+ assert.match((await phone('POST','null',nonce)).body,/Sent/);
+ assert.match((await phone('POST',u.origin,nonce)).body,/expired/);
  assert.equal(await run('poll',{key:'incorrect'}),null);assert.equal(await run('poll',p),src);assert.equal(await run('poll',p),null);
  console.log('PASS QR creation and one-use pairing via loopback with simulated TV network and service host')
 })().catch(e=>{console.error(e);process.exit(1)})
