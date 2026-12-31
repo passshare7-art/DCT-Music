@@ -1,0 +1,17 @@
+{
+  "tracks": [
+    {
+      "id": "test",
+      "title": "FLAC test - 5 seconds",
+      "artist": "DCT",
+      "sources": [
+        {
+          "codec": "FLAC",
+          "bits": 24,
+          "hz": 44100,
+          "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/test.flac"
+        }
+      ]
+    }
+  ]
+}

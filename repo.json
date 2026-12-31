@@ -1,0 +1,7 @@
+{
+  "name": "DCT Music",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/plugins.json"
+  ]
+}

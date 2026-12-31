@@ -1,0 +1,21 @@
+[
+  {
+    "name": "DCT Music",
+    "internalName": "DCTMusic",
+    "authors": [
+      "DCT"
+    ],
+    "version": 1,
+    "status": 1,
+    "apiVersion": 1,
+    "language": "en",
+    "tvTypes": [
+      "Others"
+    ],
+    "description": "Personal audio library and FLAC test",
+    "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
+    "fileSize": 18031,
+    "fileHash": "sha256-4473843662e0496ddaa85b9f3ad915a7d689a9dd33b34755b6af13966ee8bb81",
+    "repositoryUrl": "https://github.com/passshare7-art/DCT-Music"
+  }
+]
