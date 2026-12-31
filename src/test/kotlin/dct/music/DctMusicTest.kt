@@ -45,12 +45,15 @@ object DctMusicTest {
         testQrCodeGeneration()
         testPairingServerEndToEnd()
         testYouTubePlaylistParsingAndPagination()
+        testYouTubeMusicParsers()
         testYouTubeAuthMockFlow()
+        testAccountIsolation()
         testProviderMainPageMetadata()
 
         if (runLive) {
             testLiveCatalogAndStream()
             testLiveRedirectToCatalog()
+            testLiveYouTubeMusicCatalogue()
             testLiveArchiveOrg()
             testLiveAudius()
             testLiveYouTubePublicPlaylist()
@@ -450,13 +453,13 @@ object DctMusicTest {
             check("PairingServer accepts valid 6-digit code", goodCode.first == 200 && goodCode.second.contains(pair.token))
 
             val page = httpCall("GET", pair.baseUrl)
-            check("PairingServer serves mobile HTML UI", page.first == 200 && page.second.contains("DCT Music • Mobile Config"))
+            check("PairingServer serves mobile HTML UI", page.first == 200 && page.second.contains("DCT Music v4 • Mobile Config"))
 
-            val setRes = httpCall("POST", "${pair.baseUrl}api/settings", """{"qualityTier":"lossless","shuffle":true}""")
-            check("PairingServer updates preferences", setRes.first == 200 && store.getQualityTier() == QualityTier.LOSSLESS && store.isShuffleEnabled())
+            val setRes = httpCall("POST", "${pair.baseUrl}api/settings", """{"region":"JP","qualityTier":"lossless","shuffle":true}""")
+            check("PairingServer updates region, quality & shuffle", setRes.first == 200 && store.getRegion() == "JP" && store.getQualityTier() == QualityTier.LOSSLESS && store.isShuffleEnabled())
 
             val status = httpCall("GET", "${pair.baseUrl}api/status")
-            check("PairingServer status never exposes OAuth clientSecret", status.first == 200 && !status.second.contains("TOP_SECRET_NEVER_EXPOSE") && status.second.contains("\"hasClientSecret\":true"), status.second.take(120))
+            check("PairingServer status exposes region & never exposes OAuth clientSecret", status.first == 200 && status.second.contains("\"region\":\"JP\"") && !status.second.contains("TOP_SECRET_NEVER_EXPOSE") && status.second.contains("\"hasClientSecret\":true"), status.second.take(140))
         } finally {
             pair.stop()
         }
@@ -531,7 +534,14 @@ object DctMusicTest {
             ex.responseBody.use { it.write(b) }
         }
         server.createContext("/channels") { ex ->
-            val b = """{"items":[{"snippet":{"title":"DCT Tester"},"contentDetails":{"relatedPlaylists":{"likes":"LL123"}}}]}"""
+            val b = """{"items":[{"id":"UC_TEST_A","snippet":{"title":"DCT Tester","thumbnails":{"high":{"url":"https://yt3.ggpht.com/avatar.jpg"}}},"contentDetails":{"relatedPlaylists":{"likes":"LL123"}}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/subscriptions") { ex ->
+            val b = """{"items":[{"snippet":{"title":"Arijit Singh","resourceId":{"channelId":"UCDxKh1gFWeYsqePvgVzmPoQ"},"thumbnails":{"high":{"url":"https://yt3.ggpht.com/a.jpg"}}}}]}"""
                 .toByteArray(StandardCharsets.UTF_8)
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, b.size.toLong())
@@ -570,6 +580,10 @@ object DctMusicTest {
         server.start()
         try {
             val store = AddonStore(InMemoryPrefs())
+            // Preload unrelated add-on and public playlist to prove disconnect keeps them!
+            store.upsertAddon(AddonConfig("user.addon", "User Addon", "https://addon.example", AddonProtocol.HTTP_ADDON, resources = listOf("search", "stream")))
+            store.upsertPlaylist(SavedPlaylist("PL_PUBLIC_MANUAL", "Manual Public", "https://youtube.com/playlist?list=PL_PUBLIC_MANUAL", emptyList(), 1L, sourceKind = "public"))
+
             val sess = YouTubeAuth.requestDeviceCode("demo.apps.googleusercontent.com", "$base/device/code")
             check("OAuth device code parsed", sess.userCode == "ABCD-EFGH" && sess.deviceCode == "DEV123")
             val r1 = YouTubeAuth.pollDeviceToken("demo.apps.googleusercontent.com", "sec", sess.deviceCode, "$base/token")
@@ -579,23 +593,108 @@ object DctMusicTest {
             store.saveOAuthState((r3 as YouTubeAuth.PollResult.Authorized).state)
 
             val (acct, summaries) = YouTubeAuth.fetchAccountAndPlaylists(store, apiBase = base, tokenUrl = "$base/token")
-            check("OAuth fetches account, Liked, and paginated playlists", acct.accountName == "DCT Tester" && summaries.size == 3 && summaries.any { it.id == "LL123" } && summaries.any { it.id == "PLPRIV" }, summaries.map { it.title }.toString())
+            check("OAuth fetches account, avatar, Liked & paginated playlists", acct.accountName == "DCT Tester" && acct.accountChannelId == "UC_TEST_A" && acct.accountAvatarUrl.contains("avatar.jpg") && summaries.size == 3 && summaries.any { it.id == "LL123" } && summaries.any { it.id == "PLPRIV" }, summaries.map { it.title }.toString())
 
-            val pl = YouTubeAuth.fetchPlaylistTracks(store, summaries.first { it.id == "PLPRIV" }, apiBase = base, tokenUrl = "$base/token")
-            check("OAuth playlist tracks + ISO-8601 duration fetched", pl.tracks.size == 1 && pl.tracks[0].durationSec == 222)
+            val subs = YouTubeAuth.fetchFollowedArtists(store, apiBase = base, tokenUrl = "$base/token")
+            check("OAuth fetches followed artists via subscriptions", subs.size == 1 && subs[0].title == "Arijit Singh" && store.listFollowedArtists().size == 1)
+
+            val liked = YouTubeAuth.fetchPlaylistTracks(store, summaries.first { it.id == "LL123" }, apiBase = base, tokenUrl = "$base/token")
+            store.upsertPlaylist(liked)
+            check("OAuth Liked Music cached & ISO-8601 duration fetched", liked.tracks.size == 1 && liked.tracks[0].durationSec == 222 && store.listLikedTracks().size == 1)
 
             YouTubeAuth.revokeAndDisconnect(store, "$base/revoke")
-            check("OAuth disconnect clears tokens & preserves Client ID", !store.getOAuthState().isConnected && store.getOAuthState().clientId == "demo.apps.googleusercontent.com")
+            check("OAuth disconnect clears tokens & account caches while keeping add-ons & manual playlists",
+                !store.getOAuthState().isConnected &&
+                    store.getOAuthState().clientId == "demo.apps.googleusercontent.com" &&
+                    store.listFollowedArtists().isEmpty() &&
+                    store.listLikedTracks().isEmpty() &&
+                    store.getPlaylist("LL123") == null &&
+                    store.getPlaylist("PL_PUBLIC_MANUAL") != null &&
+                    store.getAddon("user.addon") != null
+            )
         } finally {
             server.stop(0)
         }
+    }
+
+    private fun testAccountIsolation() {
+        val userA = AddonStore(InMemoryPrefs())
+        val userB = AddonStore(InMemoryPrefs())
+        userA.saveOAuthState(OAuthTokenState(accountChannelId = "UCA", accountName = "Alice", accessToken = "TOK_A", expiresAtMs = System.currentTimeMillis() + 60_000L))
+        userA.saveFollowedArtists(listOf(FollowedArtist("UC1", "Alice Artist")))
+        userA.saveLikedTracks(listOf(PlaylistTrackRef("vA", "Alice Song", "Alice Song", "Artist")))
+        userA.setRegion("IN")
+        userA.upsertAddon(AddonConfig("a.addon", "Alice Addon", "https://a.example", AddonProtocol.HTTP_ADDON, resources = listOf("search", "stream")))
+
+        userB.saveOAuthState(OAuthTokenState(accountChannelId = "UCB", accountName = "Bob", accessToken = "TOK_B", expiresAtMs = System.currentTimeMillis() + 60_000L))
+        userB.setRegion("US")
+        userB.saveFollowedArtists(listOf(FollowedArtist("UC2", "Bob Artist")))
+
+        check("Independent installations keep accounts, regions, add-ons & libraries strictly isolated",
+            userA.getOAuthState().accountName == "Alice" &&
+                userB.getOAuthState().accountName == "Bob" &&
+                userA.getRegion() == "IN" && userB.getRegion() == "US" &&
+                userA.listFollowedArtists().single().title == "Alice Artist" &&
+                userB.listFollowedArtists().single().title == "Bob Artist" &&
+                userB.listAddons().isEmpty() && userA.listAddons().size == 1
+        )
+    }
+
+    private fun testYouTubeMusicParsers() {
+        val mockSearch = JSONObject("""
+            {
+              "contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+                {"musicShelfRenderer": {"contents": [
+                  {"musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "song1234567"},
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Kesariya"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Song • Arijit Singh • 4:28"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Brahmastra"}]}}}
+                    ]
+                  }},
+                  {"musicResponsiveListItemRenderer": {
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_testAlbum123"}},
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Aashiqui 2"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Album • Arijit Singh • 2013"}]}}}
+                    ]
+                  }},
+                  {"musicResponsiveListItemRenderer": {
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "MPSPPLpodcast123"}},
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Random Podcast"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Podcast • Host"}]}}}
+                    ]
+                  }}
+                ]}}
+              ]}}}}]}}
+            }
+        """.trimIndent())
+        val parsed = YouTubeMusicClient.parseSearchJson(mockSearch)
+        check("YTM search parser keeps Song & Album and filters out Podcasts",
+            parsed.items.size == 2 &&
+                parsed.items[0].kind == YtmItemKind.SONG && parsed.items[0].title == "Kesariya" && parsed.items[0].durationSec == 268 &&
+                parsed.items[1].kind == YtmItemKind.ALBUM && parsed.items[1].id == "MPREb_testAlbum123",
+            parsed.items.map { "${it.kind}:${it.title}" }.toString()
+        )
+
+        val twoRow = JSONObject("""
+            {
+              "title": {"runs": [{"text": "Top Weekly Videos Hindi"}]},
+              "subtitle": {"runs": [{"text": "Chart • YouTube Charts"}]},
+              "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPL4fGSI1pDJn5RgLW0Sb_zECecWdH_4zOX"}}
+            }
+        """.trimIndent())
+        val chartItem = YouTubeMusicClient.parseTwoRowItem(twoRow)
+        check("YTM two-row parser detects regional Chart playlist", chartItem != null && chartItem.kind == YtmItemKind.CHART)
     }
 
     private fun testProviderMainPageMetadata() {
         try {
             val provider = MusicProvider(AddonStore(InMemoryPrefs()))
             check("Provider hasMainPage is true", provider.hasMainPage)
-            check("Provider mainPage has 7 v3 sections", provider.mainPage.size == 7, "sections=${provider.mainPage.map { it.name }}")
+            check("Provider mainPage has 7 v4 sections", provider.mainPage.size == 7, "sections=${provider.mainPage.map { it.name }}")
             check("Provider supportedTypes contains Others and Music", provider.supportedTypes.any { it.name == "Others" } && provider.supportedTypes.any { it.name == "Music" })
         } catch (e: NoClassDefFoundError) {
             println("[SKIP] Provider instantiation on bare JVM requires CloudStream runtime dep (${e.message}); verified directly in classes.dex via dexdump")
@@ -613,6 +712,29 @@ object DctMusicTest {
     private fun testLiveRedirectToCatalog() {
         val cfg = AddonClient.inspectAndBuildConfig("https://github.com/passshare7-art/DCT-Music/raw/main/catalog.json")
         check("Live GitHub raw redirect resolves to DCT_CATALOG", cfg.protocol == AddonProtocol.DCT_CATALOG && cfg.baseUrl.contains("raw.githubusercontent.com"), UrlPolicy.redact(cfg.baseUrl))
+    }
+
+    private fun testLiveYouTubeMusicCatalogue() {
+        val trending = YouTubeMusicClient.fetchTrending("IN")
+        check("Live YTM Trending non-empty & podcast-free", trending.isNotEmpty() && trending.none { it.subtitle.contains("podcast", true) }, "count=${trending.size} first=${trending.firstOrNull()?.title}")
+
+        val regional = YouTubeMusicClient.fetchRegionalAndLanguageCharts("IN")
+        check("Live YTM India/Hindi & Regional charts non-empty", regional.isNotEmpty() && regional.any { it.title.contains("Hindi", true) || it.title.contains("India", true) }, "count=${regional.size} sample=${regional.firstOrNull()?.title}")
+
+        val newRel = YouTubeMusicClient.fetchNewReleases("IN")
+        check("Live YTM New Releases non-empty", newRel.isNotEmpty(), "count=${newRel.size} first=${newRel.firstOrNull()?.title}")
+
+        val artists = YouTubeMusicClient.fetchPopularArtists("IN")
+        check("Live YTM Popular Artists (IN) non-empty", artists.isNotEmpty(), "count=${artists.size} first=${artists.firstOrNull()?.title}")
+
+        val searchHits = YouTubeMusicClient.searchUnified("Arijit Singh", "IN")
+        check("Live YTM unified search returns artists/playlists/music", searchHits.isNotEmpty() && searchHits.any { it.kind == YtmItemKind.ARTIST }, "count=${searchHits.size} kinds=${searchHits.map { it.kind }.distinct()}")
+
+        val arijit = YouTubeMusicClient.browseArtist("UCDxKh1gFWeYsqePvgVzmPoQ", "IN")
+        check("Live YTM artist browse returns tracks & playlists", arijit.tracks.isNotEmpty() || arijit.relatedItems.isNotEmpty(), "${arijit.title}: tracks=${arijit.tracks.size} related=${arijit.relatedItems.size}")
+
+        val hindiChart = YouTubeMusicClient.browsePlaylist("VLPL4fGSI1pDJn5RgLW0Sb_zECecWdH_4zOX", "IN")
+        check("Live YTM Hindi Weekly Chart browse returns tracks", hindiChart.tracks.isNotEmpty(), "${hindiChart.title}: ${hindiChart.tracks.size} tracks")
     }
 
     private fun testLiveArchiveOrg() {

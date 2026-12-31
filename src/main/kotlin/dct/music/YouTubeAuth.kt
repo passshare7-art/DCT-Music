@@ -7,11 +7,20 @@ import java.nio.charset.StandardCharsets
 /**
  * Official Google OAuth 2.0 for TV & Limited-Input Devices (RFC 8628) + YouTube Data API v3 sync.
  *
- * Security & honesty invariants:
- * - Zero embedded OAuth client IDs, client secrets, API keys, or tokens.
- * - Uses only the minimum read-only scope (`https://www.googleapis.com/auth/youtube.readonly`).
- * - Never asks for or handles a Google password.
- * - Clearly surfaces Google Cloud registration / Testing-mode / Sensitive Scope blockers.
+ * Per-installation account isolation:
+ * - Zero embedded developer accounts, OAuth secrets, API keys, or shared tokens.
+ * - Each user connects their own Google account independently on their own device.
+ * - Disconnect revokes the token and clears ALL account-specific cached data (OAuth playlists,
+ *   liked music cache, followed artists, and YTM session caches) while keeping add-ons and
+ *   manually imported public playlists intact.
+ *
+ * Scope & API reality:
+ * - Uses only `https://www.googleapis.com/auth/youtube.readonly`.
+ * - Provides account name, profile picture, private/unlisted/public playlists, Liked Music
+ *   playlist items, and subscribed/followed channels/artists.
+ * - Official YouTube Data API v3 does NOT expose YouTube Music's private personalized Home feed
+ *   (Quick Picks, Supermix, taste-based recommendations), listening history, or saved albums.
+ *   Those surfaces require browser `SAPISID` cookies rather than OAuth TV bearer tokens.
  */
 object YouTubeAuth {
 
@@ -171,6 +180,7 @@ object YouTubeAuth {
         throw IOException("YouTube account is not connected. Open YouTube Account → Connect YouTube Account.")
     }
 
+    /** Revokes Google token and clears ALL account-specific local caches (keeps add-ons intact). */
     fun revokeAndDisconnect(store: AddonStore, revokeUrl: String = REVOKE_URL): Result<Unit> = runCatching {
         val state = store.getOAuthState()
         val token = state.refreshToken.ifBlank { state.accessToken }
@@ -178,9 +188,10 @@ object YouTubeAuth {
             runCatching { UrlPolicy.postFormJson(revokeUrl, mapOf("token" to token)) }
         }
         store.clearOAuthTokens(keepClientCredentials = true)
+        YouTubeMusicClient.clearSessionCaches()
     }
 
-    /** Fetches account name, Liked Videos playlist ID, and all user-created playlists (paginated). */
+    /** Fetches account channel ID, display name, profile avatar, Liked playlist ID, and all user playlists. */
     fun fetchAccountAndPlaylists(
         store: AddonStore,
         apiBase: String = YT_API_BASE,
@@ -189,7 +200,6 @@ object YouTubeAuth {
         var state = ensureFreshToken(store, tokenUrl)
         val authHeaders = mapOf("Authorization" to "Bearer ${state.accessToken}")
 
-        // 1. Account channel & Liked Videos playlist ID
         val chRes = UrlPolicy.fetchBytes(
             "$apiBase/channels?part=snippet,contentDetails&mine=true",
             headers = authHeaders,
@@ -201,10 +211,21 @@ object YouTubeAuth {
         }
         val chItem = JSONObject(String(chRes.body, StandardCharsets.UTF_8))
             .optJSONArray("items")?.optJSONObject(0)
-        val accountName = chItem?.optJSONObject("snippet")?.optString("title")?.trim().orEmpty()
+        val channelId = chItem?.optString("id")?.trim().orEmpty()
+        val snippet = chItem?.optJSONObject("snippet")
+        val accountName = snippet?.optString("title")?.trim().orEmpty()
+        val avatarUrl = pickBestThumb(snippet?.optJSONObject("thumbnails"))
         val likesPlaylistId = chItem?.optJSONObject("contentDetails")
             ?.optJSONObject("relatedPlaylists")
             ?.optString("likes")?.trim().orEmpty()
+
+        // If a different Google account connected over an old one, wipe the old account's caches first
+        if (state.accountChannelId.isNotEmpty() && channelId.isNotEmpty() && state.accountChannelId != channelId) {
+            store.saveFollowedArtists(emptyList())
+            store.saveLikedTracks(emptyList())
+            store.removeOAuthSyncedPlaylists()
+            YouTubeMusicClient.clearSessionCaches()
+        }
 
         val summaries = ArrayList<RemotePlaylistSummary>()
         if (likesPlaylistId.isNotEmpty()) {
@@ -218,7 +239,6 @@ object YouTubeAuth {
             )
         }
 
-        // 2. Paginated user playlists (public, unlisted, private)
         var pageToken = ""
         for (page in 0 until 10) {
             val qs = buildString {
@@ -249,13 +269,55 @@ object YouTubeAuth {
         }
 
         state = state.copy(
+            accountChannelId = channelId.ifBlank { state.accountChannelId },
             accountName = accountName.ifBlank { state.accountName },
+            accountAvatarUrl = avatarUrl.ifBlank { state.accountAvatarUrl },
             likesPlaylistId = likesPlaylistId,
             lastSyncMs = System.currentTimeMillis(),
             lastError = "",
         )
         store.saveOAuthState(state)
         return state to summaries
+    }
+
+    /** Fetches followed artists/channels via official `subscriptions?mine=true` (paginated). */
+    fun fetchFollowedArtists(
+        store: AddonStore,
+        apiBase: String = YT_API_BASE,
+        tokenUrl: String = TOKEN_URL,
+    ): List<FollowedArtist> {
+        val state = ensureFreshToken(store, tokenUrl)
+        val authHeaders = mapOf("Authorization" to "Bearer ${state.accessToken}")
+        val out = ArrayList<FollowedArtist>()
+        val seen = HashSet<String>()
+        var pageToken = ""
+
+        for (page in 0 until 6) {
+            val qs = buildString {
+                append("part=snippet&mine=true&maxResults=50")
+                if (pageToken.isNotEmpty()) append("&pageToken=").append(UrlPolicy.encodeParam(pageToken))
+            }
+            val res = UrlPolicy.fetchBytes("$apiBase/subscriptions?$qs", headers = authHeaders)
+            if (res.status !in 200..299) {
+                throw IOException(describeYouTubeApiError(res.status, String(res.body, StandardCharsets.UTF_8)))
+            }
+            val obj = JSONObject(String(res.body, StandardCharsets.UTF_8))
+            val items = obj.optJSONArray("items")
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    val snip = items.optJSONObject(i)?.optJSONObject("snippet") ?: continue
+                    val cid = snip.optJSONObject("resourceId")?.optString("channelId")?.trim().orEmpty()
+                    val title = snip.optString("title").trim()
+                    if (cid.isEmpty() || title.isEmpty() || !seen.add(cid)) continue
+                    val art = pickBestThumb(snip.optJSONObject("thumbnails"))
+                    out.add(FollowedArtist(cid, title, art))
+                }
+            }
+            pageToken = obj.optString("nextPageToken").trim()
+            if (pageToken.isEmpty()) break
+        }
+        store.saveFollowedArtists(out)
+        return out
     }
 
     /** Downloads all items in a personal/private/liked playlist with duration batching. */
@@ -318,7 +380,6 @@ object YouTubeAuth {
             if (pageToken.isEmpty()) break
         }
 
-        // Batch-fetch ISO-8601 durations via videos?part=contentDetails (50 IDs per request)
         val durations = LinkedHashMap<String, Int>()
         for (chunk in tracks.map { it.videoId }.chunked(50)) {
             runCatching {
@@ -343,7 +404,7 @@ object YouTubeAuth {
             val d = durations[t.videoId] ?: 0
             if (d > 0) t.copy(durationSec = d) else t
         }
-        return SavedPlaylist(
+        val pl = SavedPlaylist(
             id = summary.id,
             title = summary.title,
             sourceUrl = "https://www.youtube.com/playlist?list=${UrlPolicy.encodeParam(summary.id)}",
@@ -353,6 +414,10 @@ object YouTubeAuth {
             trackCountExpected = if (summary.itemCount > 0) summary.itemCount else enriched.size,
             artworkUrl = summary.artworkUrl.ifBlank { enriched.firstOrNull()?.thumbnailUrl.orEmpty() },
         )
+        if (summary.privacy == "likes") {
+            store.saveLikedTracks(enriched)
+        }
+        return pl
     }
 
     fun parseIsoDurationSec(iso: String): Int {
@@ -385,8 +450,8 @@ object YouTubeAuth {
         }
     }
 
-    private fun describeYouTubeApiError(status: Int, body: String): String {
-        val msg = runCatching {
+    private fun describeYouTubeApiError(status: Int, body: String): String =
+        runCatching {
             val err = JSONObject(body).optJSONObject("error")
             val reason = err?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason").orEmpty()
             val message = err?.optString("message").orEmpty()
@@ -398,6 +463,4 @@ object YouTubeAuth {
                 else -> "YouTube API HTTP $status"
             }
         }.getOrDefault("YouTube API HTTP $status")
-        return msg
-    }
 }

@@ -235,7 +235,7 @@ object TrackMatcher {
             }
         }
 
-        // 2. Audius public catalog fallback
+        // 2. Audius public catalog (optional fallback when add-ons have no match)
         runCatching {
             val hits = OnlineCatalogs.searchAudiusTracks(query, limit = 6)
             hits.map { h ->
@@ -251,7 +251,7 @@ object TrackMatcher {
                     options.add(
                         AddonMatchOption(
                             sourceKind = "audius",
-                            originName = "Audius",
+                            originName = "Audius (Fallback)",
                             trackId = h.id,
                             title = h.title,
                             artist = h.subtitle,
@@ -261,7 +261,7 @@ object TrackMatcher {
                 }
         }
 
-        // 3. Archive.org lossless FLAC fallback (check top 1-2 matching albums)
+        // 3. Archive.org lossless FLAC (optional fallback)
         runCatching {
             val albums = OnlineCatalogs.searchArchiveAlbums(query, hiResOnly = false, rows = 3)
             for (alb in albums.take(2)) {
@@ -279,7 +279,7 @@ object TrackMatcher {
                         options.add(
                             AddonMatchOption(
                                 sourceKind = "ia",
-                                originName = "Archive.org",
+                                originName = "Archive.org (Fallback)",
                                 trackId = "${alb.id}:${t.id}",
                                 title = t.name,
                                 artist = alb.subtitle,

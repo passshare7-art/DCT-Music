@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${DCT_VERSION:-3}"
+VERSION="${DCT_VERSION:-4}"
 CACHE_DIR="${DCT_DEPS_DIR:-$HOME/.cache/dct-music-deps}"
 ANDROID_JAR="${ANDROID_JAR:-/opt/android-sdk/platforms/android-35/android.jar}"
 D8_BIN="${D8_BIN:-/opt/android-sdk/build-tools/35.0.0/d8}"
@@ -85,7 +85,7 @@ data = [
         "apiVersion": 1,
         "language": "en",
         "tvTypes": ["Others", "Music"],
-        "description": "DCT Music v3: BitChord/LastWave/NullBeat HTTP add-ons (shortened URLs, query params, /catalog, /resolve), QR LAN phone setup, paginated YouTube & YouTube Music playlists, Google OAuth 2.0 TV Device Flow, smart edition-guarded matching, real FLAC header verification, Archive.org & Audius.",
+        "description": "DCT Music v4: BitChord-inspired music client with YouTube Music as primary catalogue (charts, Hindi & regional music, unified search, albums, artists, playlists), independent per-user Google OAuth TV login (Liked Music, personal playlists, followed artists), BitChord/LastWave/NullBeat add-ons, QR LAN phone config, smart edition-guarded matching, real FLAC verification, and optional Archive.org/Audius fallbacks.",
         "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
         "fileSize": size,
         "fileHash": f"sha256-{sha}",

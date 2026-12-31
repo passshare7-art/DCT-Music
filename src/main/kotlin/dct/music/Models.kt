@@ -166,7 +166,9 @@ data class OAuthTokenState(
     val accessToken: String = "",
     val refreshToken: String = "",
     val expiresAtMs: Long = 0L,
+    val accountChannelId: String = "",
     val accountName: String = "",
+    val accountAvatarUrl: String = "",
     val likesPlaylistId: String = "",
     val lastSyncMs: Long = 0L,
     val lastError: String = "",
@@ -174,6 +176,44 @@ data class OAuthTokenState(
     val isConnected: Boolean
         get() = refreshToken.isNotBlank() || (accessToken.isNotBlank() && expiresAtMs > System.currentTimeMillis())
 }
+
+data class FollowedArtist(
+    val channelId: String,
+    val title: String,
+    val thumbnailUrl: String = "",
+)
+
+enum class YtmItemKind { SONG, VIDEO, ALBUM, ARTIST, PLAYLIST, CHART }
+
+data class YtmItem(
+    val id: String, // videoId for SONG/VIDEO, browseId for ALBUM/ARTIST/PLAYLIST/CHART
+    val title: String,
+    val subtitle: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val durationSec: Int = 0,
+    val year: Int? = null,
+    val thumbnailUrl: String = "",
+    val kind: YtmItemKind,
+    val isMusicVideo: Boolean = false,
+)
+
+data class YtmShelf(
+    val title: String,
+    val items: List<YtmItem>,
+)
+
+data class YtmCollectionDetail(
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val description: String = "",
+    val thumbnailUrl: String = "",
+    val kind: YtmItemKind,
+    val tracks: List<YtmItem> = emptyList(),
+    val relatedItems: List<YtmItem> = emptyList(),
+    val continuationToken: String? = null,
+)
 
 data class HttpFetchResult(
     val status: Int,

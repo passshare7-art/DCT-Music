@@ -1,8 +1,8 @@
-# Add-on Compatibility Specification (v3)
+# Add-on Compatibility Specification (v4)
 
-DCT Music v3 implements direct compatibility with the **documented HTTP add-on protocols** used by **BitChord** (`bagumamartin/BitChord`), **LastWave** (`LastWave-Hybrid`), and **BeatBoss / Eclipse / NullBeat** (`TheVolecitor/BeatBoss` `ADDONS.md`), plus backward compatibility with **DCT Music `catalog.json`**.
+DCT Music v4 preserves the full v3 HTTP add-on client, supporting **BitChord** (`bagumamartin/BitChord`), **LastWave** (`LastWave-Hybrid`), and **BeatBoss / Eclipse / NullBeat** (`TheVolecitor/BeatBoss` `ADDONS.md`), plus backward compatibility with **DCT Music `catalog.json`**.
 
-No personal add-on or private URL is bundled or preinstalled.
+Original full `manifest.json` URLs are preferred (no URL-shortening service is required), while shortened URLs continue to be resolved cleanly. No personal add-on or private URL is bundled or preinstalled.
 
 ## Protocol Matrix
 
@@ -20,7 +20,7 @@ No personal add-on or private URL is bundled or preinstalled.
 | Encrypted / DRM streams | `encrypted` flagged & **skipped** | Skipped | `encrypted` & `decryptionKey` / `decryption_key` flagged & **skipped** | Not supported |
 | Remote JS module indexes | **Blocked** (never executed) | **Blocked** | **Blocked** | N/A |
 
-## Root Cause of the v2 NullBeat Failure (Fixed in v3)
+## Root Cause of the v2 NullBeat Failure (Fixed in v3, Preserved in v4)
 
 In v2, installing NullBeat add-ons via shortened links or direct `manifest.json?...` URLs failed with `"URL is neither a valid BitChord/LastWave addon manifest nor a DCT catalog.json."` because:
 

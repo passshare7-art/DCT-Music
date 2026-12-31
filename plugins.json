@@ -5,7 +5,7 @@
     "authors": [
       "DCT"
     ],
-    "version": 3,
+    "version": 4,
     "status": 1,
     "apiVersion": 1,
     "language": "en",
@@ -13,10 +13,10 @@
       "Others",
       "Music"
     ],
-    "description": "DCT Music v3: BitChord/LastWave/NullBeat HTTP add-ons (shortened URLs, query params, /catalog, /resolve), QR LAN phone setup, paginated YouTube & YouTube Music playlists, Google OAuth 2.0 TV Device Flow, smart edition-guarded matching, real FLAC header verification, Archive.org & Audius.",
+    "description": "DCT Music v4: BitChord-inspired music client with YouTube Music as primary catalogue (charts, Hindi & regional music, unified search, albums, artists, playlists), independent per-user Google OAuth TV login (Liked Music, personal playlists, followed artists), BitChord/LastWave/NullBeat add-ons, QR LAN phone config, smart edition-guarded matching, real FLAC verification, and optional Archive.org/Audius fallbacks.",
     "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
-    "fileSize": 218769,
-    "fileHash": "sha256-67b038234df95299c6207d3d5e63832c92ba103a6ae361f54d5ff4600d6a0a88",
+    "fileSize": 256652,
+    "fileHash": "sha256-7f16d93a659d8b784deeb768fe6b4345e7bcc28bb9057cdb8d6679d535d71091",
     "repositoryUrl": "https://github.com/passshare7-art/DCT-Music"
   }
 ]

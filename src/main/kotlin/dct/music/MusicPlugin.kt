@@ -15,13 +15,13 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * DCT Music v3 CloudStream plugin entry point.
+ * DCT Music v4 CloudStream plugin entry point.
  *
  * Uses strictly standard Android framework dialogs (`AlertDialog.Builder`, `EditText`,
  * `LinearLayout`, `ImageView`, `TextView`) which CSWeb TV's `DialogProtocol.java` renders
- * natively for LG Magic Remote / directional navigation (Up/Down/OK/Back).
- * QR codes are encoded as PNG bytes via pure-Kotlin [QrCode] and decoded with
- * `BitmapFactory.decodeByteArray` (never `Bitmap.createBitmap`, which CSWeb TV omits).
+ * natively for LG Magic Remote and directional navigation (Up/Down/OK/Back).
+ * QR codes and optional profile avatars use `BitmapFactory.decodeByteArray` (never
+ * `Bitmap.createBitmap`, which CSWeb TV omits).
  */
 @CloudstreamPlugin
 class MusicPlugin : Plugin() {
@@ -64,36 +64,58 @@ class MusicPlugin : Plugin() {
         val enabledCount = addons.count { it.enabled }
         val playlists = store.listPlaylists()
         val tier = store.getQualityTier()
+        val region = store.getRegion()
         val oauth = store.getOAuthState()
         val ytStatus = if (oauth.isConnected) {
             "Connected" + (if (oauth.accountName.isNotBlank()) ": ${oauth.accountName}" else "")
-        } else "Not connected"
+        } else "Guest Mode"
 
         val items = arrayOf(
             "Configure via Phone (QR Code)",
-            "Music Add-ons ($enabledCount/${addons.size} enabled)",
             "YouTube Account ($ytStatus)",
+            "Music Add-ons ($enabledCount/${addons.size} enabled)",
             "YouTube Playlists (${playlists.size} saved)",
+            "Region & Charts: $region",
             "Audio Quality: ${tier.label}",
             "Custom Catalog URL (Optional Fallback)",
             "Verify Lossless FLAC Test Stream",
-            "About & LG webOS Audio Path",
+            "About, Privacy & LG webOS Audio",
         )
         AlertDialog.Builder(ctx)
-            .setTitle("DCT Music v3 • Settings")
+            .setTitle("DCT Music v4 • Settings")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> showQrPairingDialog(ctx, store, provider)
-                    1 -> showAddonsMenu(ctx, store, provider)
-                    2 -> showYouTubeAccountMenu(ctx, store, provider)
+                    1 -> showYouTubeAccountMenu(ctx, store, provider)
+                    2 -> showAddonsMenu(ctx, store, provider)
                     3 -> showPlaylistsMenu(ctx, store, provider)
-                    4 -> showQualityDialog(ctx, store, provider)
-                    5 -> showCatalogUrlDialog(ctx, store, provider)
-                    6 -> runLosslessTestDialog(ctx, store, provider)
-                    7 -> showAboutDialog(ctx, store, provider)
+                    4 -> showRegionDialog(ctx, store, provider)
+                    5 -> showQualityDialog(ctx, store, provider)
+                    6 -> showCatalogUrlDialog(ctx, store, provider)
+                    7 -> runLosslessTestDialog(ctx, store, provider)
+                    8 -> showAboutDialog(ctx, store, provider)
                 }
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    // ── Region & Language Charts Selector ────────────────────────────────────
+
+    private fun showRegionDialog(ctx: Context, store: AddonStore, provider: MusicProvider) {
+        val regions = YouTubeMusicClient.SUPPORTED_REGIONS
+        val currentCode = store.getRegion()
+        val currentIdx = regions.indexOfFirst { it.first.equals(currentCode, true) }.coerceAtLeast(0)
+        val labels = regions.map { "${it.second} (${it.first})" }.toTypedArray()
+        AlertDialog.Builder(ctx)
+            .setTitle("YouTube Music Region & Charts")
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                store.setRegion(regions[which].first)
+                provider.clearCache()
+                dialog.dismiss()
+                showMainMenu(ctx, store, provider)
+            }
+            .setNegativeButton("Back") { _, _ -> showMainMenu(ctx, store, provider) }
             .show()
     }
 
@@ -107,7 +129,7 @@ class MusicPlugin : Plugin() {
                 .setTitle("QR Pairing Unavailable")
                 .setMessage(
                     "Could not start local LAN configuration server: ${err.message ?: err.javaClass.simpleName}\n\n" +
-                        "You can still use manual URL entry in Music Add-ons and YouTube Playlists."
+                        "You can still configure add-ons, playlists, and YouTube login manually on the TV."
                 )
                 .setPositiveButton("Back") { _, _ -> showMainMenu(ctx, store, provider) }
                 .show()
@@ -117,7 +139,7 @@ class MusicPlugin : Plugin() {
         val qrUrl = server.baseUrl
         val infoText = TextView(ctx).apply {
             text = buildString {
-                append("Scan with your phone on the SAME Wi-Fi to add add-ons, import playlists, connect YouTube, or change audio quality.\n\n")
+                append("Scan with your phone on the SAME Wi-Fi to paste full add-on manifest URLs, connect your YouTube account, import playlists, pick region, or adjust audio quality.\n\n")
                 append("Direct URL: $qrUrl\n")
                 append("Manual Fallback: ${server.manualShortUrl}\n")
                 append("6-Digit Code: ${server.pairingCode}\n")
@@ -147,7 +169,6 @@ class MusicPlugin : Plugin() {
             .setOnDismissListener { server.stop() }
             .show()
 
-        // Keep dialog alive until user dismisses or session expires
         runBg {
             while (server.isRunning() && dialog.isShowing) {
                 try {
@@ -176,7 +197,7 @@ class MusicPlugin : Plugin() {
     private fun showAddonsMenu(ctx: Context, store: AddonStore, provider: MusicProvider) {
         val addons = store.listAddons()
         val labels = ArrayList<String>()
-        labels.add("+ Install Add-on from URL (or short link)")
+        labels.add("+ Install Add-on from Manifest URL")
         addons.forEach { a ->
             val state = if (a.enabled) "ON" else "OFF"
             val cool = AddonClient.cooldownRemainingSec(a.id)
@@ -195,14 +216,13 @@ class MusicPlugin : Plugin() {
 
     private fun showInstallAddonDialog(ctx: Context, store: AddonStore, provider: MusicProvider) {
         val input = EditText(ctx).apply {
-            hint = "https://... (manifest.json, cutt.ly/is.gd short link, or catalog.json)"
+            hint = "https://addon-host/.../manifest.json (full URL preferred)"
         }
         AlertDialog.Builder(ctx)
             .setTitle("Install Add-on URL")
             .setMessage(
-                "Supports BitChord, LastWave, BeatBoss/Eclipse/NullBeat HTTP add-ons and DCT catalog.json.\n" +
-                    "Shortened URLs (cutt.ly, is.gd, bit.ly) are resolved before constructing endpoints.\n" +
-                    "Tip: Use 'Configure via Phone (QR Code)' to paste long URLs without typing on the TV."
+                "Paste an original BitChord, LastWave, BeatBoss/Eclipse/NullBeat manifest.json URL or DCT catalog.json (no URL shortener required; short links also work).\n" +
+                    "Tip: Use 'Configure via Phone (QR Code)' to paste long URLs easily."
             )
             .setView(input)
             .setNegativeButton("Cancel") { _, _ -> showAddonsMenu(ctx, store, provider) }
@@ -343,38 +363,68 @@ class MusicPlugin : Plugin() {
         }
     }
 
-    // ── YouTube Account (Official Google OAuth 2.0 TV Device Flow) ───────────
+    // ── YouTube Account (Independent Per-Installation Google OAuth TV Flow) ──
 
     private fun showYouTubeAccountMenu(ctx: Context, store: AddonStore, provider: MusicProvider) {
         val state = store.getOAuthState()
-        val summary = buildString {
-            append(if (state.isConnected) "Status: Connected" else "Status: Not connected")
-            if (state.accountName.isNotBlank()) append(" (${state.accountName})")
-            append("\nClient ID: ${if (state.clientId.isNotBlank()) "Configured" else "Not set"}")
+        val subsCount = store.listFollowedArtists().size
+        val likedCount = store.listLikedTracks().size
+        val acctPlCount = store.listPlaylists().count { it.sourceKind.startsWith("oauth") }
+
+        val summaryText = buildString {
+            append(if (state.isConnected) "Status: Connected" else "Status: Guest Mode (not signed in)")
+            if (state.accountName.isNotBlank()) append("\nAccount: ${state.accountName}")
+            if (state.isConnected) {
+                append("\nSynced: $likedCount liked • $acctPlCount playlist(s) • $subsCount followed artist(s)")
+            }
+            append("\nOAuth Client ID: ${if (state.clientId.isNotBlank()) "Configured locally" else "Not configured"}")
             if (state.lastError.isNotBlank()) append("\nLast error: ${state.lastError}")
+            append("\n\nNote: Each installation keeps its own independent account and tokens locally. Official YouTube Data API v3 does not expose YouTube Music Quick Picks, Supermix, listening history, or saved albums.")
         }
+
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(ctx).apply { text = summaryText })
+        }
+
+        // Load profile avatar asynchronously without blocking dialog creation
+        if (state.isConnected && state.accountAvatarUrl.isNotBlank() && UrlPolicy.allowed(state.accountAvatarUrl)) {
+            runBg {
+                val res = runCatching { UrlPolicy.fetchBytes(state.accountAvatarUrl, maxBytes = 256 * 1024) }.getOrNull()
+                if (res != null && res.status in 200..299) {
+                    val bmp = runCatching { BitmapFactory.decodeByteArray(res.body, 0, res.body.size) }.getOrNull()
+                    if (bmp != null) {
+                        onUi {
+                            box.addView(ImageView(ctx).apply { setImageBitmap(bmp) }, 0)
+                        }
+                    }
+                }
+            }
+        }
+
         val items = arrayOf(
             "Connect YouTube Account (Device Code + QR)",
-            "Sync Personal & Liked Playlists",
+            "Sync Liked Music, Playlists & Followed Artists",
             "OAuth TV Setup (Client ID & Secret)",
-            "Disconnect & Revoke Account",
+            "Disconnect & Clear Account Data",
         )
         AlertDialog.Builder(ctx)
-            .setTitle("YouTube Account")
-            .setMessage(summary)
+            .setTitle("YouTube Account (Independent)")
+            .setView(box)
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> startDeviceLoginDialog(ctx, store, provider)
-                    1 -> syncPersonalPlaylistsDialog(ctx, store, provider)
+                    1 -> syncPersonalLibraryDialog(ctx, store, provider)
                     2 -> showGoogleOAuthSetupDialog(ctx, store, provider)
                     3 -> {
                         val loading = AlertDialog.Builder(ctx)
                             .setTitle("Disconnecting…")
-                            .setMessage("Revoking Google token")
+                            .setMessage("Revoking token & clearing account cache (add-ons kept)")
                             .setCancelable(false)
                             .show()
                         runBg {
                             YouTubeAuth.revokeAndDisconnect(store)
+                            provider.clearCache()
                             onUi {
                                 loading.dismiss()
                                 showYouTubeAccountMenu(ctx, store, provider)
@@ -394,17 +444,17 @@ class MusicPlugin : Plugin() {
             setText(state.clientId)
         }
         val secretInput = EditText(ctx).apply {
-            hint = "Optional TV Client Secret (stored on TV only)"
+            hint = "Optional TV Client Secret (local only)"
             setText(state.clientSecret)
         }
         val msg = TextView(ctx).apply {
-            text = "DCT Music bundles ZERO private API keys or secrets.\n" +
-                "To connect private/liked playlists via official Google OAuth 2.0 TV Device Flow:\n" +
+            text = "DCT Music bundles NO developer account, shared tokens, or private secrets.\n" +
+                "To connect your personal Google account:\n" +
                 "1. Create a free Google Cloud project & enable YouTube Data API v3.\n" +
-                "2. Configure OAuth consent screen (add your email as Test User).\n" +
+                "2. Configure OAuth consent screen (Testing mode: add your email as Test User).\n" +
                 "3. Create OAuth Client ID of type 'TVs and Limited Input devices'.\n" +
-                "Note: Testing-mode tokens expire every 7 days; public distribution requires Google Sensitive Scope verification.\n" +
-                "Public/unlisted playlists need NO login."
+                "Public shared-client blockers: Google requires Brand + Sensitive Scope verification (youtube.readonly) beyond 100 test users; Testing-mode tokens expire after 7 days; quota is 10,000 units/day.\n" +
+                "Guest browsing and public/unlisted playlists require NO login."
         }
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -436,8 +486,8 @@ class MusicPlugin : Plugin() {
                 .setTitle("OAuth Client ID Required")
                 .setMessage(
                     "Google requires a registered OAuth 2.0 'TVs and Limited Input devices' Client ID " +
-                        "to sign in on LG webOS.\n\nNo personal credentials are bundled in DCT Music. " +
-                        "Set up your own free Client ID first, or import public/unlisted playlists without logging in."
+                        "for official smart-TV sign-in.\n\nNo personal credentials are bundled in DCT Music. " +
+                        "Enter your own free Client ID first, or continue in Guest Mode."
                 )
                 .setPositiveButton("Setup Credentials") { _, _ -> showGoogleOAuthSetupDialog(ctx, store, provider) }
                 .setNegativeButton("Back") { _, _ -> showYouTubeAccountMenu(ctx, store, provider) }
@@ -500,13 +550,18 @@ class MusicPlugin : Plugin() {
                             when (val poll = YouTubeAuth.pollDeviceToken(state.clientId, state.clientSecret, session.deviceCode)) {
                                 is YouTubeAuth.PollResult.Authorized -> {
                                     store.saveOAuthState(poll.state)
-                                    val acct = runCatching { YouTubeAuth.fetchAccountAndPlaylists(store).first.accountName }.getOrDefault("")
+                                    val acct = runCatching {
+                                        val (a, _) = YouTubeAuth.fetchAccountAndPlaylists(store)
+                                        runCatching { YouTubeAuth.fetchFollowedArtists(store) }
+                                        a.accountName
+                                    }.getOrDefault("")
+                                    provider.clearCache()
                                     onUi {
                                         if (!cancelled.get()) {
                                             dlg.dismiss()
                                             AlertDialog.Builder(ctx)
                                                 .setTitle("YouTube Connected")
-                                                .setMessage("Connected ${acct.ifBlank { "your YouTube account" }}.\nUse 'Sync Personal & Liked Playlists' to import them.")
+                                                .setMessage("Connected ${acct.ifBlank { "your YouTube account" }}.\nUse 'Sync Liked Music, Playlists & Followed Artists' to populate My Library & Account.")
                                                 .setPositiveButton("OK") { _, _ -> showYouTubeAccountMenu(ctx, store, provider) }
                                                 .show()
                                         }
@@ -536,39 +591,42 @@ class MusicPlugin : Plugin() {
         }
     }
 
-    private fun syncPersonalPlaylistsDialog(ctx: Context, store: AddonStore, provider: MusicProvider) {
-        val statusMsg = TextView(ctx).apply { text = "Reading account & playlists from YouTube Data API v3…" }
+    private fun syncPersonalLibraryDialog(ctx: Context, store: AddonStore, provider: MusicProvider) {
+        val statusMsg = TextView(ctx).apply { text = "Reading account, Liked Music & playlists…" }
         val loading = AlertDialog.Builder(ctx)
-            .setTitle("Syncing YouTube Account…")
+            .setTitle("Syncing Your Library…")
             .setView(statusMsg)
             .setCancelable(false)
             .show()
         runBg {
             val res = runCatching {
                 val (acctState, summaries) = YouTubeAuth.fetchAccountAndPlaylists(store)
+                onUi { statusMsg.text = "Syncing followed artists…" }
+                val followed = runCatching { YouTubeAuth.fetchFollowedArtists(store).size }.getOrDefault(0)
                 var imported = 0
                 summaries.take(20).forEachIndexed { idx, s ->
-                    onUi { statusMsg.text = "Syncing ${idx + 1}/${minOf(summaries.size, 20)}: ${s.title}…" }
+                    onUi { statusMsg.text = "Syncing playlist ${idx + 1}/${minOf(summaries.size, 20)}: ${s.title}…" }
                     runCatching {
                         val pl = YouTubeAuth.fetchPlaylistTracks(store, s)
                         store.upsertPlaylist(pl)
                         imported++
                     }
                 }
-                Triple(acctState.accountName, imported, summaries.size)
+                provider.clearCache()
+                Triple(acctState.accountName, imported to summaries.size, followed)
             }
             onUi {
                 loading.dismiss()
-                res.onSuccess { (acct, imported, total) ->
+                res.onSuccess { (acct, counts, followed) ->
                     AlertDialog.Builder(ctx)
-                        .setTitle("YouTube Sync Complete")
-                        .setMessage("Account: ${acct.ifBlank { "Connected" }}\nSynced $imported of $total playlist(s).")
-                        .setPositiveButton("Done") { _, _ -> showPlaylistsMenu(ctx, store, provider) }
+                        .setTitle("Library Sync Complete")
+                        .setMessage("Account: ${acct.ifBlank { "Connected" }}\nPlaylists synced: ${counts.first}/${counts.second}\nFollowed artists: $followed")
+                        .setPositiveButton("Done") { _, _ -> showYouTubeAccountMenu(ctx, store, provider) }
                         .show()
                 }.onFailure { err ->
                     AlertDialog.Builder(ctx)
                         .setTitle("Sync Failed")
-                        .setMessage(err.message ?: "Could not sync YouTube playlists")
+                        .setMessage(err.message ?: "Could not sync YouTube library")
                         .setPositiveButton("OK") { _, _ -> showYouTubeAccountMenu(ctx, store, provider) }
                         .show()
                 }
@@ -624,12 +682,12 @@ class MusicPlugin : Plugin() {
 
     private fun showImportPlaylistDialog(ctx: Context, store: AddonStore, provider: MusicProvider, prefill: String = "") {
         val input = EditText(ctx).apply {
-            hint = "youtube.com/playlist?list=... or music.youtube.com or PL..."
+            hint = "music.youtube.com/playlist?list=... or PL..."
             if (prefill.isNotBlank()) setText(prefill)
         }
         AlertDialog.Builder(ctx)
             .setTitle("Import YouTube Playlist")
-            .setMessage("Supports YouTube, YouTube Music, shortened links, and playlist IDs. No login needed for public/unlisted playlists.")
+            .setMessage("Supports YouTube Music, YouTube, shortened links, and playlist IDs. No login needed for public/unlisted playlists.")
             .setView(input)
             .setNegativeButton("Cancel") { _, _ -> showPlaylistsMenu(ctx, store, provider) }
             .setPositiveButton("Import") { _, _ ->
@@ -657,7 +715,7 @@ class MusicPlugin : Plugin() {
                             store.removeFailedImport(raw)
                             AlertDialog.Builder(ctx)
                                 .setTitle("Playlist Imported")
-                                .setMessage("${pl.title}\nImported ${pl.tracks.size} track(s) (${pl.sourceKind}).\nTracks play via matched authorized audio sources — YouTube audio is not lossless.")
+                                .setMessage("${pl.title}\nImported ${pl.tracks.size} track(s) (${pl.sourceKind}).\nTracks match through your enabled add-ons — YouTube audio is not lossless.")
                                 .setPositiveButton("OK") { _, _ -> showPlaylistsMenu(ctx, store, provider) }
                                 .show()
                         }.onFailure { err ->
@@ -750,7 +808,7 @@ class MusicPlugin : Plugin() {
         )
         AlertDialog.Builder(ctx)
             .setTitle(pl.title)
-            .setMessage("${pl.tracks.size} track(s) • ${pl.sourceKind}\nOpen Home → YouTube Playlists to play.")
+            .setMessage("${pl.tracks.size} track(s) • ${pl.sourceKind}\nOpen Home → My Library & Account to play.")
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> {
@@ -885,7 +943,7 @@ class MusicPlugin : Plugin() {
         }
         AlertDialog.Builder(ctx)
             .setTitle("Custom Catalog URL (Optional)")
-            .setMessage("Not required for basic operation. Archive.org, Audius, and installed add-ons work automatically.")
+            .setMessage("Not required. YouTube Music is the primary catalogue; Archive.org and Audius are optional fallbacks.")
             .setView(input)
             .setNegativeButton("Cancel") { _, _ -> showMainMenu(ctx, store, provider) }
             .setPositiveButton("Save") { _, _ ->
@@ -930,7 +988,7 @@ class MusicPlugin : Plugin() {
                     append("URL: ${UrlPolicy.redact(probe.finalUrl)}\n")
                     append("HTTP: ${probe.httpStatus}\n")
                     append("Source Result: ${AudioVerifier.formatQualityLabel(src, probe)}\n")
-                    append("TV Output Note: Source verification proves stream bytes are lossless. On CSWeb TV, NDL v2 outputs PCM while Starfish re-encodes FLAC to AC-3 (48 kHz max).")
+                    append("TV Output Note: Source bytes verified lossless. On CSWeb TV, NDL v2 passes PCM while Starfish re-encodes FLAC to AC-3 (48 kHz max).")
                 }
             }.getOrElse { "Error: ${it.message ?: it.javaClass.simpleName}" }
             onUi {
@@ -946,14 +1004,13 @@ class MusicPlugin : Plugin() {
 
     private fun showAboutDialog(ctx: Context, store: AddonStore, provider: MusicProvider) {
         AlertDialog.Builder(ctx)
-            .setTitle("DCT Music v3")
+            .setTitle("DCT Music v4 • About & Privacy")
             .setMessage(
-                "Add-ons: BitChord, LastWave, BeatBoss/Eclipse/NullBeat HTTP + DCT catalog.json.\n" +
-                    "Shorteners: Resolves cutt.ly, is.gd, bit.ly, and redirect chains preserving config params.\n" +
-                    "Mobile Setup: Temporary LAN QR server (10 min TTL, no cloud account).\n" +
-                    "YouTube: Public/unlisted pagination without login; official Google OAuth TV flow for personal playlists (user Client ID required).\n" +
-                    "Audio Path: Binary header verification separates source quality from TV output. CSWeb TV's NDL v2 outputs PCM; Starfish re-encodes FLAC to AC-3. Bit-perfect output is unverified on hardware.\n" +
-                    "Playback: Next/previous track works via episode autoplay; shuffle toggles playlist order. Repeat & background playback are not exposed to CSWeb TV plugins."
+                "Architecture: YouTube Music (primary catalogue) + user-installed music add-ons (audio) + DCT Music (UI, matching, header verification). Archive.org & Audius are optional fallbacks.\n" +
+                    "Privacy: Zero shared accounts, zero bundled add-ons, zero embedded secrets. Disconnect clears all account tokens and synced caches while keeping add-ons.\n" +
+                    "QR Setup: Temporary LAN server (10 min TTL, 128-bit token + 6-digit fallback code).\n" +
+                    "OAuth Limits: Official YouTube Data API v3 provides Liked Music, personal playlists & followed artists — NOT private YTM Quick Picks, Supermix, history, or saved albums.\n" +
+                    "Audio Path: Binary header verification separates source quality from TV output. NDL v2 outputs PCM; Starfish re-encodes FLAC to AC-3. Bit-perfect TV output is unverified on hardware."
             )
             .setPositiveButton("Back") { _, _ -> showMainMenu(ctx, store, provider) }
             .show()

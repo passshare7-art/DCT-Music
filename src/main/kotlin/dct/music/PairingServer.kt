@@ -245,6 +245,10 @@ class PairingServer(
             if (p.has("qualityTier")) {
                 store.setQualityTier(QualityTier.fromId(p.optString("qualityTier")))
             }
+            if (p.has("region")) {
+                store.setRegion(p.optString("region"))
+                YouTubeMusicClient.clearSessionCaches()
+            }
             if (p.has("catalogUrl")) {
                 val u = p.optString("catalogUrl").trim()
                 if (u.isNotEmpty()) require(UrlPolicy.allowed(u)) { "Catalog URL must use HTTPS or a private LAN IP" }
@@ -254,7 +258,7 @@ class PairingServer(
                 store.setShuffleEnabled(p.optBoolean("shuffle", false))
             }
             onChanged()
-            lastEvent = "Updated audio preferences"
+            lastEvent = "Updated preferences"
             JSONObject().put("ok", true).put("message", "Preferences saved").put("status", buildStatusJson())
         }
         "/api/playlists/import" -> {
@@ -345,6 +349,7 @@ class PairingServer(
         }
         "/api/oauth/sync" -> {
             val (_, summaries) = YouTubeAuth.fetchAccountAndPlaylists(store)
+            val followed = runCatching { YouTubeAuth.fetchFollowedArtists(store).size }.getOrDefault(0)
             var imported = 0
             for (s in summaries.take(15)) {
                 runCatching {
@@ -354,10 +359,10 @@ class PairingServer(
                 }
             }
             onChanged()
-            lastEvent = "Synced $imported YouTube playlist(s)"
+            lastEvent = "Synced $imported playlist(s), $followed artist(s)"
             JSONObject()
                 .put("ok", true)
-                .put("message", "Synced $imported of ${summaries.size} YouTube playlist(s)")
+                .put("message", "Synced $imported/${summaries.size} playlist(s) and $followed followed artist(s)")
                 .put("status", buildStatusJson())
         }
         "/api/oauth/disconnect" -> {
@@ -366,8 +371,8 @@ class PairingServer(
             oauthStatusNote = ""
             YouTubeAuth.revokeAndDisconnect(store)
             onChanged()
-            lastEvent = "Disconnected YouTube account"
-            JSONObject().put("ok", true).put("message", "Disconnected").put("status", buildStatusJson())
+            lastEvent = "Disconnected YouTube account (add-ons kept)"
+            JSONObject().put("ok", true).put("message", "Disconnected & cleared account cache").put("status", buildStatusJson())
         }
         else -> throw IllegalArgumentException("Unknown endpoint")
     }
@@ -391,7 +396,10 @@ class PairingServer(
                         activeDeviceSession = null
                         oauthStatusNote = "Connected!"
                         lastEvent = "YouTube account connected!"
-                        runCatching { YouTubeAuth.fetchAccountAndPlaylists(store) }
+                        runCatching {
+                            YouTubeAuth.fetchAccountAndPlaylists(store)
+                            YouTubeAuth.fetchFollowedArtists(store)
+                        }
                         onChanged()
                         break
                     }
@@ -475,6 +483,7 @@ class PairingServer(
         val dev = activeDeviceSession
         return JSONObject()
             .put("qualityTier", store.getQualityTier().id)
+            .put("region", store.getRegion())
             .put("shuffle", store.isShuffleEnabled())
             .put("catalogUrlRedacted", UrlPolicy.redact(store.getCatalogUrl()))
             .put("expiresInSec", ((expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L))
@@ -488,6 +497,9 @@ class PairingServer(
                     .put("hasClientSecret", oauth.clientSecret.isNotBlank())
                     .put("connected", oauth.isConnected)
                     .put("accountName", oauth.accountName)
+                    .put("accountAvatarUrl", oauth.accountAvatarUrl)
+                    .put("likedTrackCount", store.listLikedTracks().size)
+                    .put("followedArtistCount", store.listFollowedArtists().size)
                     .put("lastError", oauth.lastError)
                     .put("statusNote", oauthStatusNote)
                     .put("userCode", dev?.userCode.orEmpty())
@@ -629,13 +641,13 @@ button.danger{background:#7f1d1d;color:#fecaca}
 .badge{display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:#14532d;color:#86efac;margin-right:6px}
 .off{background:#334155;color:#cbd5e1}
 </style></head><body><div class="wrap">
-<h1>DCT Music • Mobile Config</h1>
-<div class="sub">Local TV pairing session • <span id="ttl">active</span> • No account or cloud upload</div>
+<h1>DCT Music v4 • Mobile Config</h1>
+<div class="sub">Local TV pairing session • <span id="ttl">active</span> • Independent per-TV config</div>
 <div id="toast" class="toast"></div>
 
 <div class="card">
-<h2>Music Add-ons</h2>
-<input id="addonUrl" placeholder="https://... (direct manifest.json, short link, or catalog.json)">
+<h2>Music Add-ons (Audio Sources)</h2>
+<input id="addonUrl" placeholder="Full manifest URL (https://.../manifest.json) — no shortener needed">
 <button onclick="installAddon()">Install Add-on</button>
 <div id="addons"></div>
 </div>
@@ -655,13 +667,24 @@ button.danger{background:#7f1d1d;color:#fecaca}
 <button class="sec" onclick="saveOAuth()">Save OAuth Credentials on TV</button>
 <div class="row">
 <button onclick="startOAuth()">Connect YouTube</button>
-<button class="sec" onclick="syncOAuth()">Sync Playlists</button>
+<button class="sec" onclick="syncOAuth()">Sync Library</button>
 <button class="danger" onclick="discOAuth()">Disconnect</button>
 </div>
 </div>
 
 <div class="card">
-<h2>Audio Quality & Playback</h2>
+<h2>Region, Audio Quality & Playback</h2>
+<select id="reg">
+<option value="IN">India (Hindi &amp; Regional Charts)</option>
+<option value="US">United States</option>
+<option value="GB">United Kingdom</option>
+<option value="JP">Japan</option>
+<option value="KR">South Korea</option>
+<option value="DE">Germany</option>
+<option value="BR">Brazil</option>
+<option value="CA">Canada</option>
+<option value="AU">Australia</option>
+</select>
 <select id="qt">
 <option value="hi_res">Hi-Res Lossless (up to 24-bit / 192 kHz)</option>
 <option value="lossless">Lossless (FLAC / ALAC 16-bit+)</option>
@@ -689,9 +712,10 @@ function el(tag,cls,txt){const d=document.createElement(tag);if(cls)d.className=
 function render(s){
  document.getElementById('ttl').textContent='expires in '+Math.ceil(s.expiresInSec/60)+' min';
  document.getElementById('qt').value=s.qualityTier;
+ if(s.region)document.getElementById('reg').value=s.region;
  document.getElementById('shuf').checked=!!s.shuffle;
  const aBox=document.getElementById('addons');aBox.innerHTML='';
- if(!s.addons.length)aBox.appendChild(el('div','meta','No add-ons installed yet. Free Archive.org & Audius catalogs work automatically.'));
+ if(!s.addons.length)aBox.appendChild(el('div','meta','No add-ons installed yet. YouTube Music provides the catalogue; add compatible audio add-ons for lossless playback. Archive.org & Audius remain optional fallbacks.'));
  s.addons.forEach(a=>{
   const c=el('div','item');
   const h=el('div');
@@ -726,7 +750,8 @@ function render(s){
   row.append(bRef,bRen,bDel);c.appendChild(row);pBox.appendChild(c);
  });
  const o=s.oauth;const parts=[];
- parts.push(o.connected?('Connected'+(o.accountName?': '+o.accountName:'')):'Not connected');
+ parts.push(o.connected?('Connected'+(o.accountName?': '+o.accountName:'')):'Guest Mode (not connected)');
+ if(o.connected)parts.push((o.likedTrackCount||0)+' liked • '+(o.followedArtistCount||0)+' followed');
  if(o.userCode)parts.push('Code: '+o.userCode+' at '+o.verificationUrl);
  if(o.statusNote)parts.push(o.statusNote);
  if(o.lastError)parts.push('Error: '+o.lastError);
@@ -735,7 +760,7 @@ function render(s){
 async function run(fn){try{const j=await fn();if(j.message)msg(j.message);if(j.status)render(j.status);}catch(e){msg('Error: '+e.message);}}
 const installAddon=()=>{const v=document.getElementById('addonUrl').value.trim();if(v)run(async()=>{const j=await api('/api/addons/install',{url:v});document.getElementById('addonUrl').value='';return j;});};
 const importPl=()=>{const v=document.getElementById('plUrl').value.trim();if(v)run(async()=>{const j=await api('/api/playlists/import',{url:v});document.getElementById('plUrl').value='';return j;});};
-const saveSettings=()=>{const body={qualityTier:document.getElementById('qt').value,shuffle:document.getElementById('shuf').checked};const c=document.getElementById('catUrl').value.trim();if(c)body.catalogUrl=c;run(()=>api('/api/settings',body));};
+const saveSettings=()=>{const body={region:document.getElementById('reg').value,qualityTier:document.getElementById('qt').value,shuffle:document.getElementById('shuf').checked};const c=document.getElementById('catUrl').value.trim();if(c)body.catalogUrl=c;run(()=>api('/api/settings',body));};
 const saveOAuth=()=>run(()=>api('/api/oauth/credentials',{clientId:document.getElementById('cid').value.trim(),clientSecret:document.getElementById('csec').value.trim()}));
 const startOAuth=()=>run(()=>api('/api/oauth/start',{}));
 const syncOAuth=()=>run(()=>api('/api/oauth/sync',{}));

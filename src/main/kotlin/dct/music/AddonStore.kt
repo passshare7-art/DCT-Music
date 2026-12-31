@@ -7,11 +7,13 @@ import org.json.JSONObject
  * Pure Kotlin serialization layer over a key-value store (backed by Android SharedPreferences
  * at runtime and an in-memory map in JVM unit tests).
  *
- * Backward compatibility:
- * Preserves `PREFS_NAME = "dct.music.v1"` and all v1/v2 keys (`catalog`, `addons_v2`,
- * `quality_tier_v2`, `yt_playlists_v2`, `google_oauth_client_id`) so existing users keep
- * installed add-ons, playlists, quality settings, and client IDs automatically when upgrading
- * from v2 to v3.
+ * Backward compatibility & per-installation account isolation:
+ * - Preserves `PREFS_NAME = "dct.music.v1"` and all v1/v2/v3 keys (`catalog`, `addons_v2`,
+ *   `quality_tier_v2`, `yt_playlists_v2`, `google_oauth_client_id`, `match_overrides_v3`,
+ *   `failed_imports_v3`, `google_oauth_state_v3`, `shuffle_enabled_v3`).
+ * - Account-specific caches (`oauth_subs_v4`, `oauth_liked_v4`, and `sourceKind == "oauth*"`
+ *   playlists) are wiped cleanly on disconnect without touching unrelated add-ons, quality
+ *   preferences, or manually imported public playlists.
  */
 interface PrefsBackend {
     fun getString(key: String, defaultValue: String): String
@@ -34,13 +36,18 @@ class AddonStore(private val prefs: PrefsBackend) {
         const val KEY_QUALITY_TIER = "quality_tier_v2"
         const val KEY_PLAYLISTS_JSON = "yt_playlists_v2"
         const val KEY_OAUTH_CLIENT_ID = "google_oauth_client_id"
-        // v3 keys (additive — never overwrite v1/v2 data)
+        // v3 keys
         const val KEY_MATCH_OVERRIDES = "match_overrides_v3"
         const val KEY_FAILED_IMPORTS = "failed_imports_v3"
         const val KEY_OAUTH_STATE = "google_oauth_state_v3"
         const val KEY_SHUFFLE_ENABLED = "shuffle_enabled_v3"
+        // v4 keys (additive — independent per-account caches & YTM region)
+        const val KEY_YTM_REGION = "ytm_region_v4"
+        const val KEY_OAUTH_SUBS_JSON = "oauth_subs_v4"
+        const val KEY_OAUTH_LIKED_JSON = "oauth_liked_v4"
         const val DEFAULT_CATALOG_URL =
             "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/catalog.json"
+        const val DEFAULT_REGION = "IN"
         private const val MAX_FAILED_IMPORTS = 25
     }
 
@@ -71,7 +78,17 @@ class AddonStore(private val prefs: PrefsBackend) {
         prefs.putString(KEY_SHUFFLE_ENABLED, enabled.toString())
     }
 
-    // ── Google OAuth 2.0 TV Device Flow State ────────────────────────────────
+    @Synchronized
+    fun getRegion(): String =
+        prefs.getString(KEY_YTM_REGION, DEFAULT_REGION).trim().uppercase().ifBlank { DEFAULT_REGION }
+
+    @Synchronized
+    fun setRegion(region: String) {
+        val clean = region.trim().uppercase().take(2).ifBlank { DEFAULT_REGION }
+        prefs.putString(KEY_YTM_REGION, clean)
+    }
+
+    // ── Google OAuth 2.0 TV Device Flow State & Isolated Account Caches ──────
 
     @Synchronized
     fun getOAuthClientId(): String {
@@ -100,7 +117,9 @@ class AddonStore(private val prefs: PrefsBackend) {
                 accessToken = o.optString("accessToken").trim(),
                 refreshToken = o.optString("refreshToken").trim(),
                 expiresAtMs = o.optLong("expiresAtMs", 0L),
+                accountChannelId = o.optString("accountChannelId").trim(),
                 accountName = o.optString("accountName").trim(),
+                accountAvatarUrl = o.optString("accountAvatarUrl").trim(),
                 likesPlaylistId = o.optString("likesPlaylistId").trim(),
                 lastSyncMs = o.optLong("lastSyncMs", 0L),
                 lastError = o.optString("lastError").trim(),
@@ -118,7 +137,9 @@ class AddonStore(private val prefs: PrefsBackend) {
             put("accessToken", state.accessToken.trim())
             put("refreshToken", state.refreshToken.trim())
             put("expiresAtMs", state.expiresAtMs)
+            put("accountChannelId", state.accountChannelId.trim())
             put("accountName", state.accountName.trim())
+            put("accountAvatarUrl", state.accountAvatarUrl.trim())
             put("likesPlaylistId", state.likesPlaylistId.trim())
             put("lastSyncMs", state.lastSyncMs)
             put("lastError", state.lastError.trim())
@@ -126,6 +147,11 @@ class AddonStore(private val prefs: PrefsBackend) {
         prefs.putString(KEY_OAUTH_STATE, o.toString())
     }
 
+    /**
+     * Disconnects the active Google/YouTube account and removes ALL account-specific
+     * cached content (synced OAuth playlists, Liked Music cache, followed artists) without
+     * deleting unrelated add-ons, quality preferences, or manually imported public playlists.
+     */
     @Synchronized
     fun clearOAuthTokens(keepClientCredentials: Boolean = true) {
         val cur = getOAuthState()
@@ -136,6 +162,53 @@ class AddonStore(private val prefs: PrefsBackend) {
                 OAuthTokenState()
             }
         )
+        prefs.putString(KEY_OAUTH_SUBS_JSON, "[]")
+        prefs.putString(KEY_OAUTH_LIKED_JSON, "[]")
+        removeOAuthSyncedPlaylists()
+    }
+
+    @Synchronized
+    fun listFollowedArtists(): List<FollowedArtist> {
+        val raw = prefs.getString(KEY_OAUTH_SUBS_JSON, "[]")
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val cid = o.optString("channelId").trim()
+                val title = o.optString("title").trim()
+                if (cid.isEmpty() || title.isEmpty()) return@mapNotNull null
+                FollowedArtist(cid, title, o.optString("thumbnailUrl").trim())
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun saveFollowedArtists(list: List<FollowedArtist>) {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(JSONObject().apply {
+                put("channelId", a.channelId)
+                put("title", a.title)
+                put("thumbnailUrl", a.thumbnailUrl)
+            })
+        }
+        prefs.putString(KEY_OAUTH_SUBS_JSON, arr.toString())
+    }
+
+    @Synchronized
+    fun listLikedTracks(): List<PlaylistTrackRef> {
+        val raw = prefs.getString(KEY_OAUTH_LIKED_JSON, "[]")
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i -> decodeTrackRef(arr.optJSONObject(i), i) }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun saveLikedTracks(list: List<PlaylistTrackRef>) {
+        val arr = JSONArray()
+        list.forEachIndexed { i, t -> arr.put(encodeTrackRef(t, i)) }
+        prefs.putString(KEY_OAUTH_LIKED_JSON, arr.toString())
     }
 
     // ── Add-ons ──────────────────────────────────────────────────────────────
@@ -259,6 +332,13 @@ class AddonStore(private val prefs: PrefsBackend) {
         if (next.size == current.size) return false
         savePlaylists(next)
         return true
+    }
+
+    @Synchronized
+    fun removeOAuthSyncedPlaylists() {
+        val current = listPlaylists()
+        val kept = current.filterNot { it.sourceKind.startsWith("oauth") }
+        if (kept.size != current.size) savePlaylists(kept)
     }
 
     private fun savePlaylists(list: List<SavedPlaylist>) {
@@ -415,7 +495,6 @@ class AddonStore(private val prefs: PrefsBackend) {
         if (id.isEmpty() || rawBaseUrl.isEmpty()) return null
         val protocol = AddonProtocol.fromId(o.optString("protocol"))
         val decodedQueryParams = decodeStringMap(o.optJSONObject("urlQueryParams"))
-        // v2 upgrade compatibility: if an older HTTP_ADDON had query params embedded inside baseUrl, split them cleanly
         val (baseUrl, urlQueryParams) = if (protocol == AddonProtocol.HTTP_ADDON && decodedQueryParams.isEmpty() && rawBaseUrl.contains('?')) {
             runCatching { UrlPolicy.splitAddonUrl(rawBaseUrl) }.getOrDefault(rawBaseUrl to emptyMap())
         } else {
@@ -464,6 +543,34 @@ class AddonStore(private val prefs: PrefsBackend) {
         return out
     }
 
+    private fun encodeTrackRef(t: PlaylistTrackRef, idx: Int): JSONObject = JSONObject().apply {
+        put("videoId", t.videoId)
+        put("rawTitle", t.rawTitle)
+        put("title", t.title)
+        put("artist", t.artist)
+        put("album", t.album)
+        put("thumbnailUrl", t.thumbnailUrl)
+        put("durationSec", t.durationSec)
+        put("orderIndex", if (t.orderIndex > 0) t.orderIndex else idx)
+    }
+
+    private fun decodeTrackRef(t: JSONObject?, idx: Int): PlaylistTrackRef? {
+        t ?: return null
+        val vid = t.optString("videoId").trim()
+        val title = t.optString("title").trim()
+        if (vid.isEmpty() || title.isEmpty()) return null
+        return PlaylistTrackRef(
+            videoId = vid,
+            rawTitle = t.optString("rawTitle", title),
+            title = title,
+            artist = t.optString("artist"),
+            album = t.optString("album"),
+            thumbnailUrl = t.optString("thumbnailUrl"),
+            durationSec = t.optInt("durationSec", 0),
+            orderIndex = t.optInt("orderIndex", idx),
+        )
+    }
+
     private fun encodePlaylist(p: SavedPlaylist): JSONObject = JSONObject().apply {
         put("id", p.id)
         put("title", p.title)
@@ -474,18 +581,7 @@ class AddonStore(private val prefs: PrefsBackend) {
         put("unmatchedVideoIds", JSONArray(p.unmatchedVideoIds))
         put("artworkUrl", p.artworkUrl)
         val arr = JSONArray()
-        p.tracks.forEachIndexed { idx, t ->
-            arr.put(JSONObject().apply {
-                put("videoId", t.videoId)
-                put("rawTitle", t.rawTitle)
-                put("title", t.title)
-                put("artist", t.artist)
-                put("album", t.album)
-                put("thumbnailUrl", t.thumbnailUrl)
-                put("durationSec", t.durationSec)
-                put("orderIndex", if (t.orderIndex > 0) t.orderIndex else idx)
-            })
-        }
+        p.tracks.forEachIndexed { idx, t -> arr.put(encodeTrackRef(t, idx)) }
         put("tracks", arr)
     }
 
@@ -494,22 +590,7 @@ class AddonStore(private val prefs: PrefsBackend) {
         val id = o.optString("id").trim()
         if (id.isEmpty()) return null
         val arr = o.optJSONArray("tracks") ?: JSONArray()
-        val tracks = (0 until arr.length()).mapNotNull { i ->
-            val t = arr.optJSONObject(i) ?: return@mapNotNull null
-            val vid = t.optString("videoId").trim()
-            val title = t.optString("title").trim()
-            if (vid.isEmpty() || title.isEmpty()) return@mapNotNull null
-            PlaylistTrackRef(
-                videoId = vid,
-                rawTitle = t.optString("rawTitle", title),
-                title = title,
-                artist = t.optString("artist"),
-                album = t.optString("album"),
-                thumbnailUrl = t.optString("thumbnailUrl"),
-                durationSec = t.optInt("durationSec", 0),
-                orderIndex = t.optInt("orderIndex", i),
-            )
-        }
+        val tracks = (0 until arr.length()).mapNotNull { i -> decodeTrackRef(arr.optJSONObject(i), i) }
         val unmatchedArr = o.optJSONArray("unmatchedVideoIds")
         val unmatched = if (unmatchedArr != null) {
             (0 until unmatchedArr.length()).mapNotNull { unmatchedArr.optString(it).takeIf(String::isNotBlank) }
