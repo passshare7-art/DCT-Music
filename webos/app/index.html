@@ -1909,7 +1909,7 @@ function songList(key, songs, o = {}) {
       <span class="lead${o.art ? ' art-on' : ''}">${o.art ? coverImg(s.coverArt || s.albumId, 100) : ''}<span class="num">${esc(o.numbers === false ? '' : (s.track || i + 1))}</span><svg class="pl i"><use href="#i-play"/></svg><span class="eq"><i></i><i></i><i></i></span></span>
       <span class="tt"><b>${esc(s.title)}</b>${showArtist ? `<small>${esc(s.artist)}</small>` : ''}</span>
       ${o.album ? `<span class="al">${esc(s.album)}</span>` : ''}
-      <span class="du">${fmt(s.duration)}</span>
+      <span class="du">${s.duration?fmt(s.duration):'—'}</span>
       <button class="ib heart${on ? ' on' : ''}" data-act="star" data-id="${esc(s.id)}" aria-label="Favorite"><svg class="i"><use href="#${on ? 'i-heart-f' : 'i-heart'}"/></svg></button>
       <button class="ib plus" data-act="queue-add" data-list="${key}" data-i="${i + off}" aria-label="Add to Up next"><svg class="i"><use href="#i-plus"/></svg></button>
     </div>`;
@@ -2346,7 +2346,7 @@ async function viewAlbum(my, id) {
       <div class="alb-main"><h1 class="h1">${esc(a.name)}</h1>
         ${a.artistId ? `<a class="by" href="${href('artist', a.artistId)}" aria-label="Go to ${esc(a.artist)}">${esc(a.artist)}<svg class="i"><use href="#i-chev"/></svg></a>` : `<span class="by">${esc(a.artist)}</span>`}
         <p class="meta">${esc([a.genre, a.year].filter(Boolean).join(' · '))}</p>
-        <p class="meta">${plural(songs.length, 'song')}, ${plural(Math.max(1, Math.round(total / 60)), 'minute')}</p>
+        <p class="meta">${plural(songs.length, 'song')}${total?', '+plural(Math.max(1, Math.round(total / 60)), 'minute'):''}</p>
         <div class="actions">
           <button class="btn primary" data-act="play-list" data-list="album"><svg class="i"><use href="#i-play"/></svg>Play</button>
           <button class="btn" data-act="shuffle-list" data-list="album"><svg class="i"><use href="#i-shuffle"/></svg>Shuffle</button>

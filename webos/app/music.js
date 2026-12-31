@@ -88,7 +88,7 @@ async function find(a,q){
  return list(o.data||o,keys).filter(t=>!blocked(t)&&(t.title||t.name)).map(t=>{
  const raw=t.id||t.trackId||t.videoId,artist=t.artistName||t.artist||t.artists||'';
  const title=String(t.title||t.name);
- return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.map(x=>x.name||x).join(', '):artist.name||String(artist),album:t.albumName||(t.album||{}).name||String(t.album||''),duration:Number(t.durationSec||t.duration)||0,coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:direct(t)})
+ return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.map(x=>x.name||x).join(', '):artist.name||String(artist),album:t.albumName||(t.album||{}).name||String(t.album||''),duration:(Number(t.durationSec)||(Number(t.durationMs)||0)/1000||(Number(t.duration)>20000?Number(t.duration)/1000:Number(t.duration))||0),coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:direct(t)})
  }).filter(t=>!a.catalog||(t.title+' '+t.artist).toLowerCase().includes(q.toLowerCase()))
 }
 async function install(link){
@@ -111,21 +111,37 @@ async function install(link){
  }
  addons.push(a);put('sources',addons)
 }
+const normalize=x=>String(x||'').toLowerCase().replace(/[.,:!()'"“”‘’\[\]–—-]/g,' ').replace(/\s+/g,' ').trim();
+const credits=x=>String(x||'').split(/[,;&•]|\s+(?:and|feat\.?|ft\.?|x)\s+/i).map(normalize).filter(Boolean);
+const cleanTitle=x=>String(x||'').replace(/\s*[\[(]\s*(?:from\s+[^)\]]+|official (?:audio|video)|lyrics?|feat\.?\s+[^)\]]+)[\])]\s*$/i,'').trim();
 function match(t,s){
- const norm=x=>String(x||'').toLowerCase().replace(/[.,:!()'"-]/g,' ').replace(/\s+/g,' ').trim();
- let x=norm(t.title),y=norm(s.title);
- if(!x||!y||['remix','karaoke','live','cover','slowed','instrumental','nightcore'].some(w=>y.split(' ').includes(w)&&!x.split(' ').includes(w)))return 0;
- if(t.duration&&s.duration&&Math.abs(t.duration-s.duration)>12)return 0;
- let a=norm(t.artist),b=norm(s.artist);
- if(a&&b&&!a.includes(b)&&!b.includes(a))return 0;
- return x===y?10:x.length>5&&(x.includes(y)&&y.length>5||y.includes(x))?5:0
+ const x=normalize(cleanTitle(t.title)),y=normalize(cleanTitle(s.title));
+ if(!x||x!==y)return 0;
+ const a=credits(t.artist),b=credits(s.artist),shared=a.filter(n=>b.includes(n));
+ if(a.length&&b.length&&!shared.length)return 0;
+ const diff=t.duration&&s.duration?Math.abs(t.duration-s.duration):null;
+ if(diff!==null&&diff>12)return 0;
+ if(!shared.length&&diff===null&&a.length+b.length>0)return 0;
+ return 10+shared.length*3+(diff!==null&&diff<4?2:0)+(t.album&&normalize(t.album)===normalize(s.album)?3:0)
+}
+async function selectTrack(a,t){
+ const title=cleanTitle(t.title),artist=String(t.artist||'').split(/[,;&•]/)[0].trim();
+ const queries=new Set([title,(title+' '+artist).trim(),t.title]);
+ let count=0;
+ for(const q of queries){
+  if(a.until>Date.now())throw Error('HTTP 429');
+  const hits=await find(a,q);
+  count+=hits.length;
+  const ranked=hits.map(track=>({track,score:match(t,track)})).filter(x=>x.score).sort((a,b)=>b.score-a.score);
+  if(ranked.length)return ranked[0].track;
+ }
+ throw Error(count?'Different recording · try Search by title':'No add-on results · try Search by title')
 }
 async function resolve(t){
  let issue='Install a compatible add-on in Settings';
  for(let a of addons.filter(x=>x.on&&(!t.source||t.source===x.key))){
  try{
- const s=t.source?t:(await find(a,t.title+' '+t.artist)).filter(x=>match(t,x)).sort((x,y)=>match(t,y)-match(t,x))[0];
- if(!s){issue='No matching recording';continue}
+ const s=t.source?t:await selectTrack(a,t);
  if(s.direct)return s.direct;
  if(!s.raw)continue;
  const res=await json(endpoint(a,'stream',s.raw,options())),d=res.data||res;
@@ -134,7 +150,7 @@ async function resolve(t){
  candidates.sort((x,y)=>Number(y.bitDepth||0)-Number(x.bitDepth||0));
  if(candidates.length)return direct(candidates[0]);
  issue='No supported direct audio stream'
- }catch(e){issue=/^HTTP/.test(e.message)?e.message:'Source unavailable'}
+ }catch(e){issue=/^(HTTP|Different recording|No add-on results)/.test(e.message)?e.message:'Source unavailable'}
  }
  throw Error(issue)
 }

@@ -10,7 +10,7 @@ global.fetch=async(url,opt)=>{
  if(url.startsWith('https://music.youtube.com/')){
  if(path==='/')return new Response('"INNERTUBE_API_KEY":"fixture","INNERTUBE_CLIENT_VERSION":"v"');
  let page=JSON.parse(opt.body).continuation;
- return Response.json({musicTwoRowItemRenderer:{title:{simpleText:page?'Second':'First'},navigationEndpoint:{watchEndpoint:{videoId:page?'b':'a'}}},continuationCommand:page?null:{token:'page2'}})
+ return Response.json({musicTwoRowItemRenderer:{subtitle:{simpleText:'Creator'},title:{simpleText:page?'Second':'First'},navigationEndpoint:{watchEndpoint:{videoId:page?'b':'a'}}},continuationCommand:page?null:{token:'page2'}})
  }
  if(url===src)return Response.json({name:'Mock'});
  if(path==='/profile/search')return Response.json({results:[{trackId:'123',name:'First',artist:'Creator'}]});

@@ -1,1 +1,1 @@
-{"id": "com.dct.music", "version": "0.1.2", "vendor": "DCT Music", "type": "web", "main": "index.html", "title": "DCT Music", "icon": "icon-v2.png", "largeIcon": "largeIcon-v2.png", "bgColor": "#e4374b", "iconColor": "#e4374b", "resolution": "1920x1080", "disableBackHistoryAPI": true}
+{"id": "com.dct.music", "version": "0.1.3", "vendor": "DCT Music", "type": "web", "main": "index.html", "title": "DCT Music", "icon": "icon-v2.png", "largeIcon": "largeIcon-v2.png", "bgColor": "#e4374b", "iconColor": "#e4374b", "resolution": "1920x1080", "disableBackHistoryAPI": true}
