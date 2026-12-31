@@ -5,7 +5,7 @@
     "authors": [
       "DCT"
     ],
-    "version": 2,
+    "version": 3,
     "status": 1,
     "apiVersion": 1,
     "language": "en",
@@ -13,10 +13,10 @@
       "Others",
       "Music"
     ],
-    "description": "Online lossless music (Archive.org 24-bit FLAC, Audius songs/albums/artists/playlists), BitChord & LastWave HTTP add-ons, custom catalog.json, real FLAC header verification, and public YouTube playlist matching.",
+    "description": "DCT Music v3: BitChord/LastWave/NullBeat HTTP add-ons (shortened URLs, query params, /catalog, /resolve), QR LAN phone setup, paginated YouTube & YouTube Music playlists, Google OAuth 2.0 TV Device Flow, smart edition-guarded matching, real FLAC header verification, Archive.org & Audius.",
     "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
-    "fileSize": 111278,
-    "fileHash": "sha256-f4a132977a490df7ddfb60ed3efda15276b40e5ef7ce1e61b7ea611a5505068f",
+    "fileSize": 218769,
+    "fileHash": "sha256-67b038234df95299c6207d3d5e63832c92ba103a6ae361f54d5ff4600d6a0a88",
     "repositoryUrl": "https://github.com/passshare7-art/DCT-Music"
   }
 ]

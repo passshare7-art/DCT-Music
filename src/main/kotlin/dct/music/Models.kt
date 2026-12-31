@@ -1,7 +1,7 @@
 package dct.music
 
 /**
- * Core wire and domain models for DCT Music.
+ * Core wire and domain models for DCT Music v3.
  *
  * Keeps server/manifest claims explicitly separate from [AudioProbeResult]
  * (actual binary header measurements) so unverified or transcoded streams
@@ -25,7 +25,7 @@ enum class QualityTier(
 }
 
 enum class AddonProtocol(val id: String, val label: String) {
-    HTTP_ADDON("http_addon", "BitChord / LastWave HTTP Add-on"),
+    HTTP_ADDON("http_addon", "BitChord / LastWave / NullBeat HTTP Add-on"),
     DCT_CATALOG("dct_catalog", "DCT Music Catalog JSON");
 
     companion object {
@@ -37,6 +37,7 @@ enum class AddonProtocol(val id: String, val label: String) {
 data class AddonConfig(
     val id: String,
     val name: String,
+    /** Normalized base URL WITHOUT `/manifest.json` and WITHOUT query string. Path prefixes/slugs preserved. */
     val baseUrl: String,
     val protocol: AddonProtocol,
     val version: String = "",
@@ -47,9 +48,25 @@ data class AddonConfig(
     val checkValidLossless: Boolean = false,
     val searchPath: String = "/search",
     val streamPath: String = "/stream",
+    val catalogPath: String = "/catalog",
+    val resolvePath: String = "/resolve",
+    val isrcPath: String = "/resolve-isrc",
     val defaultParams: Map<String, String> = emptyMap(),
+    /** Config/auth query parameters preserved verbatim from the resolved manifest URL. */
+    val urlQueryParams: Map<String, String> = emptyMap(),
     val qualityOptions: List<String> = emptyList(),
-)
+    /** Optional original URL typed by the user (only redacted form is ever shown in UI/logs). */
+    val originalInputHost: String = "",
+    val lastStatus: String = "",
+    val lastCheckedMs: Long = 0L,
+) {
+    val hasCatalog: Boolean
+        get() = resources.any { it.equals("catalog", ignoreCase = true) }
+    val hasResolve: Boolean
+        get() = resources.any { it.equals("resolve", ignoreCase = true) }
+    val hasIsrc: Boolean
+        get() = resources.any { it.equals("isrc", ignoreCase = true) || it.equals("resolve-isrc", ignoreCase = true) }
+}
 
 data class AudioSourceCandidate(
     val url: String,
@@ -65,6 +82,9 @@ data class AudioSourceCandidate(
     val belowRequest: Boolean = false,
     val encrypted: Boolean = false,
     val encryptionNote: String = "",
+    val matchedTitle: String = "",
+    val matchedArtist: String = "",
+    val matchScore: Double = -1.0,
 )
 
 data class AudioProbeResult(
@@ -91,6 +111,7 @@ data class TrackEntry(
     val coverUrl: String = "",
     val notes: String = "",
     val durationSec: Double = 0.0,
+    val isrc: String = "",
     val lists: List<String> = emptyList(),
     val resolveUrl: String = "",
     val sources: List<AudioSourceCandidate> = emptyList(),
@@ -100,22 +121,59 @@ data class TrackEntry(
             .ifEmpty { id }
 }
 
+data class PlaylistTrackRef(
+    val videoId: String,
+    val rawTitle: String,
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val thumbnailUrl: String = "",
+    val durationSec: Int = 0,
+    val orderIndex: Int = 0,
+)
+
 data class SavedPlaylist(
     val id: String,
     val title: String,
     val sourceUrl: String,
     val tracks: List<PlaylistTrackRef>,
     val updatedAtMs: Long,
+    /** "public", "unlisted", "oauth", "oauth_likes" */
+    val sourceKind: String = "public",
+    val trackCountExpected: Int = 0,
+    val unmatchedVideoIds: List<String> = emptyList(),
+    val artworkUrl: String = "",
 )
 
-data class PlaylistTrackRef(
+data class MatchOverride(
     val videoId: String,
-    val rawTitle: String,
-    val title: String,
-    val artist: String,
-    val thumbnailUrl: String = "",
-    val durationSec: Int = 0,
+    val sourceKind: String, // "addon", "audius", "ia", "catalog"
+    val addonId: String = "",
+    val trackId: String,
+    val label: String,
+    val artist: String = "",
 )
+
+data class FailedImport(
+    val rawInput: String,
+    val error: String,
+    val timestampMs: Long,
+)
+
+data class OAuthTokenState(
+    val clientId: String = "",
+    val clientSecret: String = "",
+    val accessToken: String = "",
+    val refreshToken: String = "",
+    val expiresAtMs: Long = 0L,
+    val accountName: String = "",
+    val likesPlaylistId: String = "",
+    val lastSyncMs: Long = 0L,
+    val lastError: String = "",
+) {
+    val isConnected: Boolean
+        get() = refreshToken.isNotBlank() || (accessToken.isNotBlank() && expiresAtMs > System.currentTimeMillis())
+}
 
 data class HttpFetchResult(
     val status: Int,
@@ -123,4 +181,24 @@ data class HttpFetchResult(
     val body: ByteArray,
     val headers: Map<String, String>,
     val totalBytes: Long = -1L,
+    val redirectChain: List<String> = emptyList(),
+)
+
+data class RedirectResolution(
+    val finalUrl: String,
+    val chain: List<String>,
+    val htmlHint: String = "",
+)
+
+data class AddonMatchOption(
+    val sourceKind: String, // "addon", "audius", "ia"
+    val addonId: String = "",
+    val originName: String,
+    val trackId: String,
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val durationSec: Double = 0.0,
+    val score: Double = 0.0,
+    val candidates: List<AudioSourceCandidate> = emptyList(),
 )

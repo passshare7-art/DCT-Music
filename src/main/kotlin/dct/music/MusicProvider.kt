@@ -11,16 +11,15 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
- * DCT Music CloudStream MainAPI provider.
+ * DCT Music v3 CloudStream MainAPI provider.
  *
- * Root cause fix vs v1:
- * - Declares a non-empty [mainPage] list so CSWeb TV (LG webOS) and CloudStream Android
- *   actually invoke [getMainPage] instead of displaying "has no home page".
+ * Home sections match the v3 specification while staying friendly to CSWeb TV on LG webOS:
  * - Declares both [TvType.Others] (visible under CSWeb TV's Others chip) and [TvType.Music].
- * - Loads real online catalogs (songs, albums, artists, playlists), custom `catalog.json`,
- *   BitChord/LastWave HTTP add-ons, and saved YouTube playlists.
- * - Verifies actual audio stream headers (FLAC STREAMINFO / WAV / Ogg / MP3 / MP4) before
- *   emitting [ExtractorLink]s and ranks highest real quality first.
+ * - Provides 7 sections: My Music Library, YouTube Playlists, Installed Add-ons (`/catalog`),
+ *   Trending Songs, Albums, Artists, and Hi-Res & Lossless Music.
+ * - Never hammers rate-limited HTTP add-ons with automatic `/search?q=top` calls on Home load.
+ * - Smart-matches YouTube tracks via [TrackMatcher] (honoring manual overrides and edition guards)
+ *   and verifies real audio stream headers via [AudioVerifier].
  */
 class MusicProvider(private val store: AddonStore) : MainAPI() {
 
@@ -31,13 +30,13 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
     override val supportedTypes = setOf(TvType.Others, TvType.Music)
 
     override val mainPage = mainPageOf(
-        "library" to "My Library & Playlists",
-        "ia_hires" to "Hi-Res 24-bit FLAC (Archive.org)",
-        "ia_albums" to "Lossless Albums (Archive.org)",
-        "audius_songs" to "Trending Songs (Audius)",
-        "audius_playlists" to "Albums & Playlists (Audius)",
-        "audius_artists" to "Artists (Audius)",
+        "library" to "My Music Library",
+        "yt_playlists" to "YouTube Playlists",
         "addons" to "Installed Add-ons",
+        "audius_songs" to "Trending Songs",
+        "albums" to "Albums",
+        "artists" to "Artists",
+        "ia_hires" to "Hi-Res and Lossless Music",
     )
 
     private data class CatalogCache(val address: String, val stampMs: Long, val tracks: List<TrackEntry>)
@@ -68,30 +67,30 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
         val items = withContext(Dispatchers.IO) {
             when (request.data) {
                 "library" -> loadLibrarySection(page)
-                "ia_hires" -> if (page <= 5) {
-                    OnlineCatalogs.searchArchiveAlbums("", hiResOnly = true, page = page, rows = 20)
-                        .map(::catalogItemToSearch)
-                } else emptyList()
-                "ia_albums" -> if (page <= 5) {
-                    OnlineCatalogs.searchArchiveAlbums("", hiResOnly = false, page = page, rows = 20)
-                        .map(::catalogItemToSearch)
-                } else emptyList()
+                "yt_playlists" -> loadYouTubePlaylistsSection(page)
+                "addons" -> loadAddonCatalogSection(page)
                 "audius_songs" -> if (page == 1) {
-                    OnlineCatalogs.trendingAudiusTracks(limit = 25).map(::catalogItemToSearch)
+                    runCatching { OnlineCatalogs.trendingAudiusTracks(limit = 25) }
+                        .getOrDefault(emptyList())
+                        .map(::catalogItemToSearch)
                 } else emptyList()
-                "audius_playlists" -> if (page == 1) {
-                    OnlineCatalogs.trendingAudiusPlaylists(limit = 20).map(::catalogItemToSearch)
+                "albums" -> loadAlbumsSection(page)
+                "artists" -> if (page == 1) {
+                    runCatching { OnlineCatalogs.searchAudiusArtists("indie", limit = 20) }
+                        .getOrDefault(emptyList())
+                        .map(::catalogItemToSearch)
                 } else emptyList()
-                "audius_artists" -> if (page == 1) {
-                    OnlineCatalogs.searchAudiusArtists("indie", limit = 20).map(::catalogItemToSearch)
+                "ia_hires" -> if (page <= 5) {
+                    runCatching { OnlineCatalogs.searchArchiveAlbums("", hiResOnly = true, page = page, rows = 20) }
+                        .getOrDefault(emptyList())
+                        .map(::catalogItemToSearch)
                 } else emptyList()
-                "addons" -> loadAddonSection(page)
                 else -> emptyList()
             }
         }
 
         val hasNext = when (request.data) {
-            "ia_hires", "ia_albums" -> items.size >= 20 && page < 5
+            "ia_hires", "albums" -> items.size >= 15 && page < 5
             else -> false
         }
         val rows = if (items.isNotEmpty()) {
@@ -108,31 +107,68 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
         for (track in catalogTracks()) {
             out.add(trackToSearch(track, "$mainUrl/catalog/${UrlPolicy.encodeParam(track.id)}"))
         }
-        for (pl in store.listPlaylists()) {
-            out.add(
-                newTvSeriesSearchResponse(
-                    name = "${pl.title} (${pl.tracks.size} tracks)",
-                    url = "$mainUrl/yt/playlist/${UrlPolicy.encodeParam(pl.id)}",
-                    type = TvType.Others,
-                ) {
-                    this.posterUrl = pl.tracks.firstOrNull()?.thumbnailUrl?.takeIf(String::isNotBlank)
-                }
-            )
+        // Also surface any user-installed DCT_CATALOG add-on tracks in My Music Library
+        for (addon in store.enabledAddons().filter { it.protocol == AddonProtocol.DCT_CATALOG }) {
+            runCatching { AddonClient.loadCatalog(addon.baseUrl) }
+                .getOrDefault(emptyList())
+                .take(25)
+                .forEach { t -> out.add(addonTrackToSearch(addon, t)) }
         }
         return out
     }
 
-    private fun loadAddonSection(page: Int): List<SearchResponse> {
+    private fun loadYouTubePlaylistsSection(page: Int): List<SearchResponse> {
         if (page > 1) return emptyList()
-        val enabled = store.enabledAddons()
-        if (enabled.isEmpty()) return emptyList()
+        return store.listPlaylists().map { pl ->
+            val unmatchedNote = if (pl.unmatchedVideoIds.isNotEmpty()) {
+                " • ${pl.unmatchedVideoIds.size} unmatched"
+            } else ""
+            val kindLabel = when (pl.sourceKind) {
+                "oauth_likes" -> "Liked"
+                "oauth" -> "YT Account"
+                "unlisted" -> "Unlisted"
+                else -> "YT"
+            }
+            newTvSeriesSearchResponse(
+                name = "${pl.title} (${pl.tracks.size} • $kindLabel$unmatchedNote)",
+                url = "$mainUrl/yt/playlist/${UrlPolicy.encodeParam(pl.id)}",
+                type = TvType.Others,
+            ) {
+                this.posterUrl = pl.artworkUrl.ifBlank { pl.tracks.firstOrNull()?.thumbnailUrl.orEmpty() }
+                    .takeIf(String::isNotBlank)
+            }
+        }
+    }
+
+    private fun loadAddonCatalogSection(page: Int): List<SearchResponse> {
+        if (page > 1) return emptyList()
         val tier = store.getQualityTier()
         val out = ArrayList<SearchResponse>()
-        for (addon in enabled.take(4)) {
-            val hits = runCatching { AddonClient.searchAddon(addon, "top", tier) }.getOrDefault(emptyList())
-            for (t in hits.take(10)) {
-                out.add(addonTrackToSearch(addon, t))
+        for (addon in store.enabledAddons().take(5)) {
+            // Respect rate limits: only call /catalog when declared; never spam /search on Home load
+            if (addon.protocol == AddonProtocol.HTTP_ADDON) {
+                if (!addon.hasCatalog || AddonClient.cooldownRemainingSec(addon.id) > 0L) continue
+                val bundle = runCatching { AddonClient.loadAddonCatalog(addon, tier) }.getOrNull() ?: continue
+                bundle.tracks.take(15).forEach { out.add(addonTrackToSearch(addon, it)) }
+                bundle.albums.take(10).forEach { out.add(addonCollectionToSearch(addon, it)) }
+                bundle.playlists.take(10).forEach { out.add(addonCollectionToSearch(addon, it)) }
+                bundle.artists.take(10).forEach { out.add(addonCollectionToSearch(addon, it)) }
             }
+        }
+        return out
+    }
+
+    private fun loadAlbumsSection(page: Int): List<SearchResponse> {
+        val out = ArrayList<SearchResponse>()
+        if (page == 1) {
+            runCatching { OnlineCatalogs.trendingAudiusPlaylists(limit = 15) }
+                .getOrDefault(emptyList())
+                .forEach { out.add(catalogItemToSearch(it)) }
+        }
+        if (page <= 5) {
+            runCatching { OnlineCatalogs.searchArchiveAlbums("", hiResOnly = false, page = page, rows = 15) }
+                .getOrDefault(emptyList())
+                .forEach { out.add(catalogItemToSearch(it)) }
         }
         return out
     }
@@ -151,10 +187,13 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
                 .forEach { out.add(trackToSearch(it, "$mainUrl/catalog/${UrlPolicy.encodeParam(it.id)}")) }
         }
 
-        // 2. Installed BitChord / LastWave HTTP add-ons
+        // 2. Installed BitChord / LastWave / BeatBoss / NullBeat HTTP add-ons (cooldown-aware)
         if (page == 1) {
             withContext(Dispatchers.IO) {
                 for (addon in store.enabledAddons()) {
+                    if (addon.protocol == AddonProtocol.HTTP_ADDON && AddonClient.cooldownRemainingSec(addon.id) > 0L) {
+                        continue
+                    }
                     runCatching { AddonClient.searchAddon(addon, q, tier) }
                         .getOrDefault(emptyList())
                         .take(15)
@@ -201,7 +240,6 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
                 }
             }
             path.startsWith("track/") -> {
-                // Backward compatibility with v1 URLs
                 val id = decode(path.removePrefix("track/"))
                 val track = catalogTracks().firstOrNull { it.id == id } ?: return null
                 newMovieLoadResponse(track.displayTitle(), url, TvType.Others, "catalog:$id") {
@@ -269,41 +307,82 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
                     this.plot = desc
                 }
             }
-            path.startsWith("addon/") -> {
-                val parts = path.removePrefix("addon/").split("/track/", limit = 2)
-                if (parts.size != 2) return null
-                val addonId = decode(parts[0])
-                val trackId = decode(parts[1].substringBefore('?'))
-                val label = queryParam(path, "title").ifEmpty { trackId }
-                val artist = queryParam(path, "artist")
-                val cover = queryParam(path, "cover").takeIf { UrlPolicy.allowed(it) }
-                val addon = store.listAddons().firstOrNull { it.id == addonId }
-                newMovieLoadResponse(
-                    listOf(label, artist).filter(String::isNotBlank).joinToString(" — "),
-                    url,
-                    TvType.Others,
-                    "addon:$addonId:$trackId",
-                ) {
-                    this.posterUrl = cover
-                    this.plot = "Source add-on: ${addon?.name ?: addonId}"
-                }
-            }
+            path.startsWith("addon/") -> loadAddonRoute(url, path)
             path.startsWith("yt/playlist/") -> {
                 val id = decode(path.removePrefix("yt/playlist/"))
-                val pl = store.listPlaylists().firstOrNull { it.id == id } ?: return null
-                val episodes = pl.tracks.mapIndexed { idx, t ->
+                val pl = store.getPlaylist(id) ?: return null
+                val unmatchedSet = pl.unmatchedVideoIds.toSet()
+                val ordered = if (store.isShuffleEnabled()) {
+                    pl.tracks.shuffled(java.util.Random(System.currentTimeMillis() / 60_000L))
+                } else {
+                    pl.tracks
+                }
+                val episodes = ordered.mapIndexed { idx, t ->
+                    val dur = YouTubePlaylists.formatDuration(t.durationSec)
+                    val flag = if (t.videoId in unmatchedSet) " [Unmatched]" else ""
+                    val baseLabel = listOf(t.title, t.artist).filter(String::isNotBlank).joinToString(" — ")
                     newEpisode("yt:${pl.id}:${t.videoId}") {
-                        this.name = listOf(t.title, t.artist).filter(String::isNotBlank).joinToString(" — ")
+                        this.name = if (dur.isNotEmpty()) "$baseLabel ($dur)$flag" else "$baseLabel$flag"
                         this.episode = idx + 1
                         this.posterUrl = t.thumbnailUrl.takeIf(String::isNotBlank)
                     }
                 }
+                val shuffleNote = if (store.isShuffleEnabled()) " • Shuffle ON" else ""
+                val unmatchedNote = if (unmatchedSet.isNotEmpty()) " • ${unmatchedSet.size} unmatched (retry/pick match in Settings)" else ""
                 newTvSeriesLoadResponse(pl.title, url, TvType.Others, episodes) {
-                    this.posterUrl = pl.tracks.firstOrNull()?.thumbnailUrl?.takeIf(String::isNotBlank)
-                    this.plot = "Imported YouTube playlist (${pl.tracks.size} tracks). Matched automatically against enabled add-ons and lossless sources."
+                    this.posterUrl = pl.artworkUrl.ifBlank { pl.tracks.firstOrNull()?.thumbnailUrl.orEmpty() }
+                        .takeIf(String::isNotBlank)
+                    this.plot = "${pl.tracks.size} track(s) imported from YouTube$shuffleNote$unmatchedNote. " +
+                        "Note: YouTube entries are reference lists only (not lossless by default); streams are matched via enabled add-ons, Archive.org, and Audius."
                 }
             }
             else -> null
+        }
+    }
+
+    private suspend fun loadAddonRoute(url: String, path: String): LoadResponse? {
+        val rest = path.removePrefix("addon/")
+        // Collection routes: addon/{id}/album/{cid}, /artist/{cid}, /playlist/{cid}
+        for (kind in listOf("album", "artist", "playlist")) {
+            val marker = "/$kind/"
+            if (rest.contains(marker)) {
+                val parts = rest.split(marker, limit = 2)
+                val addonId = decode(parts[0])
+                val colId = decode(parts[1].substringBefore('?'))
+                val addon = store.getAddon(addonId) ?: return null
+                val (title, desc, tracks) = withContext(Dispatchers.IO) {
+                    AddonClient.loadAddonCollection(addon, kind, colId, store.getQualityTier())
+                }
+                val episodes = tracks.mapIndexed { idx, t ->
+                    newEpisode("addon:${addon.id}:${t.id}") {
+                        this.name = t.displayTitle()
+                        this.episode = idx + 1
+                        this.posterUrl = t.coverUrl.takeIf(String::isNotBlank)
+                    }
+                }
+                return newTvSeriesLoadResponse(title, url, TvType.Others, episodes) {
+                    this.posterUrl = tracks.firstOrNull()?.coverUrl?.takeIf(String::isNotBlank)
+                    this.plot = desc.ifEmpty { "${addon.name} $kind" }
+                }
+            }
+        }
+        // Track route: addon/{id}/track/{tid}
+        val parts = rest.split("/track/", limit = 2)
+        if (parts.size != 2) return null
+        val addonId = decode(parts[0])
+        val trackId = decode(parts[1].substringBefore('?'))
+        val label = queryParam(path, "title").ifEmpty { trackId }
+        val artist = queryParam(path, "artist")
+        val cover = queryParam(path, "cover").takeIf { UrlPolicy.allowed(it) }
+        val addon = store.getAddon(addonId)
+        return newMovieLoadResponse(
+            listOf(label, artist).filter(String::isNotBlank).joinToString(" — "),
+            url,
+            TvType.Others,
+            "addon:$addonId:$trackId",
+        ) {
+            this.posterUrl = cover
+            this.plot = "Source add-on: ${addon?.name ?: addonId}"
         }
     }
 
@@ -314,6 +393,9 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val tier = store.getQualityTier()
+        var ytRef: Pair<String, String>? = null
+        var usedOverride = false
+
         val candidates = withContext(Dispatchers.IO) {
             when {
                 data.startsWith("catalog:") -> {
@@ -343,23 +425,25 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
                 data.startsWith("yt:") -> {
                     val parts = data.removePrefix("yt:").split(':', limit = 2)
                     if (parts.size != 2) return@withContext emptyList()
-                    val pl = store.listPlaylists().firstOrNull { it.id == parts[0] } ?: return@withContext emptyList()
+                    ytRef = parts[0] to parts[1]
+                    val pl = store.getPlaylist(parts[0]) ?: return@withContext emptyList()
                     val ref = pl.tracks.firstOrNull { it.videoId == parts[1] } ?: return@withContext emptyList()
-                    YouTubePlaylists.matchCandidates(ref, store)
+                    val (cands, isOv) = TrackMatcher.resolveBestCandidates(ref, store)
+                    usedOverride = isOv
+                    cands
                 }
                 else -> {
-                    // Backward compatibility with v1 bare track IDs
-                    val track = catalogTracks().firstOrNull { it.id == data } ?: return@withContext false.let { emptyList() }
+                    val track = catalogTracks().firstOrNull { it.id == data } ?: return@withContext emptyList()
                     AddonClient.resolveCatalogTrackSources(track)
                 }
             }
         }
 
-        if (candidates.isEmpty()) return false
-
-        // Filter out DRM-encrypted streams honestly (no DRM circumvention)
         val usable = candidates.filter { !it.encrypted && UrlPolicy.allowed(it.url) }
-        if (usable.isEmpty()) return false
+        if (usable.isEmpty()) {
+            ytRef?.let { (plId, vid) -> store.markTrackUnmatched(plId, vid, true) }
+            return false
+        }
 
         // Verify actual binary headers for top candidates (bounded to 6 to stay fast on TV)
         val preRanked = usable.sortedByDescending { AudioVerifier.score(it, null, tier) }.take(6)
@@ -372,7 +456,12 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
             }.sortedByDescending { it.third }
         }
 
-        if (verified.isEmpty()) return false
+        if (verified.isEmpty()) {
+            ytRef?.let { (plId, vid) -> store.markTrackUnmatched(plId, vid, true) }
+            return false
+        }
+
+        ytRef?.let { (plId, vid) -> store.markTrackUnmatched(plId, vid, false) }
 
         var emitted = 0
         for ((cand, probe, _) in verified) {
@@ -383,8 +472,9 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
             } else {
                 ExtractorLinkType.VIDEO
             }
+            val matchTag = if (usedOverride) " • Manual" else if (ytRef != null) " • Matched" else ""
             val link = newExtractorLink(
-                source = "$name • ${cand.origin}",
+                source = "$name • ${cand.origin}$matchTag",
                 name = linkLabel,
                 url = linkUrl,
                 type = linkType,
@@ -412,6 +502,14 @@ class MusicProvider(private val store: AddonStore) : MainAPI() {
         val url = "$mainUrl/addon/${UrlPolicy.encodeParam(addon.id)}/track/${UrlPolicy.encodeParam(track.id)}?$qs"
         return newMovieSearchResponse("${track.displayTitle()} [${addon.name}]", url, TvType.Others) {
             this.posterUrl = track.coverUrl.takeIf(String::isNotBlank)
+        }
+    }
+
+    private fun addonCollectionToSearch(addon: AddonConfig, col: AddonClient.AddonCollection): SearchResponse {
+        val url = "$mainUrl/addon/${UrlPolicy.encodeParam(addon.id)}/${col.kind}/${UrlPolicy.encodeParam(col.id)}"
+        val display = if (col.subtitle.isNotBlank()) "${col.title} — ${col.subtitle} [${addon.name}]" else "${col.title} [${addon.name}]"
+        return newTvSeriesSearchResponse(display, url, TvType.Others) {
+            this.posterUrl = col.coverUrl.takeIf(String::isNotBlank)
         }
     }
 

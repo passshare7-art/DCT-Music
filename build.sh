@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${DCT_VERSION:-2}"
+VERSION="${DCT_VERSION:-3}"
 CACHE_DIR="${DCT_DEPS_DIR:-$HOME/.cache/dct-music-deps}"
 ANDROID_JAR="${ANDROID_JAR:-/opt/android-sdk/platforms/android-35/android.jar}"
 D8_BIN="${D8_BIN:-/opt/android-sdk/build-tools/35.0.0/d8}"
@@ -85,7 +85,7 @@ data = [
         "apiVersion": 1,
         "language": "en",
         "tvTypes": ["Others", "Music"],
-        "description": "Online lossless music (Archive.org 24-bit FLAC, Audius songs/albums/artists/playlists), BitChord & LastWave HTTP add-ons, custom catalog.json, real FLAC header verification, and public YouTube playlist matching.",
+        "description": "DCT Music v3: BitChord/LastWave/NullBeat HTTP add-ons (shortened URLs, query params, /catalog, /resolve), QR LAN phone setup, paginated YouTube & YouTube Music playlists, Google OAuth 2.0 TV Device Flow, smart edition-guarded matching, real FLAC header verification, Archive.org & Audius.",
         "url": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/DCTMusic.cs3",
         "fileSize": size,
         "fileHash": f"sha256-{sha}",

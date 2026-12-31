@@ -4,11 +4,15 @@ import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
+import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Real JVM verification runner for DCT Music v2 (offline unit tests + live integration checks).
+ * Comprehensive JVM verification runner for DCT Music v3
+ * (offline unit/integration tests + live authorized endpoint checks).
  * Exits non-zero on any failure.
  */
 object DctMusicTest {
@@ -34,13 +38,19 @@ object DctMusicTest {
         testLocalFlacHeader(File(repoRoot, "test.flac"))
         testMismatchAndErrorDetection()
         testQualityRanking()
-        testAddonStoreLifecycle()
+        testAddonStoreV3AndUpgrade()
         testBitChordAndLastWaveAddonServer()
-        testYouTubePlaylistParsing()
+        testNullBeatRedirectsAndDiagnostics()
+        testTrackMatcher()
+        testQrCodeGeneration()
+        testPairingServerEndToEnd()
+        testYouTubePlaylistParsingAndPagination()
+        testYouTubeAuthMockFlow()
         testProviderMainPageMetadata()
 
         if (runLive) {
             testLiveCatalogAndStream()
+            testLiveRedirectToCatalog()
             testLiveArchiveOrg()
             testLiveAudius()
             testLiveYouTubePublicPlaylist()
@@ -58,7 +68,15 @@ object DctMusicTest {
         check("UrlPolicy blocks userinfo", !UrlPolicy.allowed("https://user:pass@example.com/a"))
         check("UrlPolicy blocks file scheme", !UrlPolicy.allowed("file:///etc/passwd"))
         check("UrlPolicy blocks metadata IP", !UrlPolicy.allowed("http://169.254.169.254/latest/meta-data"))
-        check("UrlPolicy redacts query secrets", UrlPolicy.redact("https://api.example.com/stream?token=SECRET") == "https://api.example.com/stream")
+        val redactedQs = UrlPolicy.redact("https://api.example.com/stream?token=SECRET")
+        check("UrlPolicy redacts query secrets", redactedQs.startsWith("https://api.example.com/stream") && !redactedQs.contains("SECRET"), redactedQs)
+        val redactedPath = UrlPolicy.redact("https://api.example.com/nb/0123456789abcdef01234567/manifest.json?key=XYZ")
+        check("UrlPolicy redacts long secret path segments", !redactedPath.contains("0123456789abcdef01234567") && !redactedPath.contains("XYZ"), redactedPath)
+        check("UrlPolicy detects shorteners (cutt.ly, is.gd)", UrlPolicy.isShortenerHost("https://cutt.ly/abc") && UrlPolicy.isShortenerHost("https://is.gd/xyz"))
+        val (base, params) = UrlPolicy.splitAddonUrl("https://host.example/slug/secret/manifest.json?cfg=1&token=abc")
+        check("splitAddonUrl preserves path & query params", base == "https://host.example/slug/secret" && params["cfg"] == "1" && params["token"] == "abc", "$base $params")
+        val built = UrlPolicy.buildEndpointUrl(base, "/search", params + ("q" to "test"))
+        check("buildEndpointUrl places query after path", built == "https://host.example/slug/secret/search?cfg=1&token=abc&q=test", built)
     }
 
     private fun testLocalFlacHeader(flacFile: File) {
@@ -81,7 +99,7 @@ object DctMusicTest {
         val claimedFlac = AudioSourceCandidate("https://x.test/fake.flac", "Test", declaredCodec = "FLAC", declaredBitDepth = 24, declaredSampleRateHz = 96000)
         val label = AudioVerifier.formatQualityLabel(claimedFlac, mp3Probe)
         check("Mismatch detects MP3 masquerading as FLAC", mp3Probe.detectedCodec == "MP3" && !mp3Probe.isLossless)
-        check("Mismatch label warns user honestly", label.contains("[Mismatch]") && label.contains("MP3") && !label.contains("24-bit/96 kHz"), label)
+        check("Mismatch label warns honestly without fake 24-bit/96 kHz", label.contains("[Mismatch]") && label.contains("MP3") && !label.contains("24-bit/96 kHz"), label)
 
         val htmlBytes = "<!DOCTYPE html><html><body>404</body></html>".toByteArray(StandardCharsets.UTF_8)
         val htmlProbe = AudioVerifier.inspectHeader(htmlBytes, "https://x.test/err", 200, "text/html")
@@ -92,7 +110,6 @@ object DctMusicTest {
         "WAVE".toByteArray().copyInto(wavBytes, 8)
         "fmt ".toByteArray().copyInto(wavBytes, 12)
         wavBytes[16] = 16; wavBytes[20] = 1; wavBytes[22] = 2
-        // 48000 Hz = 0x0000BB80
         wavBytes[24] = 0x80.toByte(); wavBytes[25] = 0xBB.toByte()
         wavBytes[34] = 24
         val wavProbe = AudioVerifier.inspectHeader(wavBytes, "https://x.test/a.wav", 200, "audio/wav")
@@ -117,21 +134,32 @@ object DctMusicTest {
         check("High tier prefers 320 kbps lossy over huge lossless", AudioVerifier.score(mp3320, tier = QualityTier.HIGH) > AudioVerifier.score(flac2496, tier = QualityTier.HIGH))
     }
 
-    private fun testAddonStoreLifecycle() {
-        val store = AddonStore(InMemoryPrefs())
-        check("Default catalog preserved", store.getCatalogUrl() == AddonStore.DEFAULT_CATALOG_URL)
-        val cfg = AddonConfig("test.addon", "Test Addon", "https://addon.example", AddonProtocol.HTTP_ADDON, version = "1.2", resources = listOf("search", "stream"))
-        store.upsertAddon(cfg)
-        check("Addon installed & enabled", store.listAddons().size == 1 && store.enabledAddons().size == 1)
-        store.setAddonEnabled("test.addon", false)
-        check("Addon disabled", store.enabledAddons().isEmpty() && store.listAddons().size == 1)
-        store.setAddonEnabled("test.addon", true)
-        check("Addon re-enabled", store.enabledAddons().size == 1)
-        store.removeAddon("test.addon")
-        check("Addon removed", store.listAddons().isEmpty())
+    private fun testAddonStoreV3AndUpgrade() {
+        // Simulate upgrading from v2 prefs with legacy client_id and embedded query string
+        val rawPrefs = InMemoryPrefs(
+            mutableMapOf(
+                AddonStore.KEY_OAUTH_CLIENT_ID to "12345.apps.googleusercontent.com",
+                AddonStore.KEY_ADDONS_JSON to """[{"id":"v2.addon","name":"V2 Addon","baseUrl":"https://old.example/manifest.json?k=val","protocol":"http_addon","resources":["search","stream"],"enabled":true}]""",
+                AddonStore.KEY_PLAYLISTS_JSON to """[{"id":"PLOLD","title":"Old Mix","sourceUrl":"https://youtube.com/playlist?list=PLOLD","updatedAtMs":100,"tracks":[{"videoId":"v1","rawTitle":"Song","title":"Song","artist":"Art"}]}]""",
+            )
+        )
+        val store = AddonStore(rawPrefs)
+        check("v2 OAuth client ID preserved on v3 upgrade", store.getOAuthClientId() == "12345.apps.googleusercontent.com")
+        val migrated = store.listAddons().firstOrNull()
+        check("v2 embedded query params cleanly split on upgrade", migrated != null && migrated.baseUrl == "https://old.example" && migrated.urlQueryParams["k"] == "val", "$migrated")
+        check("v2 saved playlist preserved on v3 upgrade", store.getPlaylist("PLOLD")?.tracks?.size == 1)
 
-        store.setQualityTier(QualityTier.LOSSLESS)
-        check("Quality tier persisted", store.getQualityTier() == QualityTier.LOSSLESS)
+        check("Playlist rename works", store.renamePlaylist("PLOLD", "Renamed Mix") && store.getPlaylist("PLOLD")?.title == "Renamed Mix")
+        store.markTrackUnmatched("PLOLD", "v1", true)
+        check("Unmatched track tracking persists", "v1" in store.getPlaylist("PLOLD")!!.unmatchedVideoIds)
+        store.upsertMatchOverride(MatchOverride("v1", "audius", "", "a123", "Song", "Art"))
+        check("Manual match override persists", store.getMatchOverride("v1")?.trackId == "a123")
+        store.recordFailedImport("https://bad.test/pl", "Private")
+        check("Failed import persists", store.listFailedImports().size == 1)
+        store.setShuffleEnabled(true)
+        check("Shuffle toggle persists", store.isShuffleEnabled())
+        store.updateAddonStatus("v2.addon", "OK • 24-bit")
+        check("Addon status persists", store.getAddon("v2.addon")?.lastStatus == "OK • 24-bit")
     }
 
     private fun testBitChordAndLastWaveAddonServer() {
@@ -209,43 +237,365 @@ object DctMusicTest {
 
             val drmParsed = AddonClient.parseStreamBody("""{"url":"https://x.test/drm.mpd","codec":"flac","encrypted":"widevine"}""", "DRM")
             check("Encrypted DRM stream flagged", drmParsed.size == 1 && drmParsed[0].encrypted && drmParsed[0].encryptionNote == "widevine")
+            val encKeyParsed = AddonClient.parseStreamBody("""{"url":"https://x.test/cenc.m4a","codec":"flac","decryptionKey":"deadbeef"}""", "BeatBoss")
+            check("BeatBoss decryptionKey stream flagged as encrypted (no DRM bypass)", encKeyParsed.size == 1 && encKeyParsed[0].encrypted)
         } finally {
             server.stop(0)
         }
     }
 
-    private fun testYouTubePlaylistParsing() {
-        check("Extract playlist ID from URL", YouTubePlaylists.extractPlaylistId("https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj") == "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj")
+    private fun testNullBeatRedirectsAndDiagnostics() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val port = server.address.port
+        val base = "http://127.0.0.1:$port"
+        val secretSeg = "sec9876543210abcdef1234"
+        val rateLimitHits = AtomicInteger(0)
+
+        // Shortener redirect -> secret path prefix + query config params + direct manifest.json
+        server.createContext("/short/nb") { ex ->
+            ex.responseHeaders.add("Location", "$base/nb/$secretSeg/manifest.json?cfg=lossless&token=TOK123")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        // BeatBoss/NullBeat style manifest with NO `resources` field and `endpoints` object
+        server.createContext("/nb/$secretSeg/manifest.json") { ex ->
+            val q = ex.requestURI.rawQuery.orEmpty()
+            val body = JSONObject().apply {
+                put("name", "NullBeat Spec Mock")
+                put("version", "2.1.0")
+                put("endpoints", JSONObject().apply {
+                    put("search", "/api/search")
+                    put("stream", "/api/stream")
+                    put("catalog", "/api/catalog")
+                    put("resolve", "/api/resolve")
+                    put("isrc", "/api/resolve-isrc")
+                })
+                put("description", "qs=$q")
+            }.toString().toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/nb/$secretSeg/api/search") { ex ->
+            val q = ex.requestURI.rawQuery.orEmpty()
+            val ok = q.contains("token=TOK123") && q.contains("cfg=lossless") && q.contains("q=hello")
+            val body = (if (ok) """[{"id":"n1","title":"Hello","artist":"World","duration":210,"codec":"flac","bitDepth":24,"sampleRate":96000}]""" else "[]")
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/nb/$secretSeg/api/catalog") { ex ->
+            val body = """{"tracks":[{"id":"c1","title":"Cat Track","artist":"Artist"}],"albums":[{"id":"alb1","title":"Album 1","artist":"Artist"}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/nb/$secretSeg/api/resolve") { ex ->
+            val q = ex.requestURI.rawQuery.orEmpty()
+            val body = if (q.contains("token=TOK123") && q.contains("title=Hello")) {
+                """{"url":"$base/audio/resolved.flac","codec":"flac","bitDepth":24,"sampleRate":96000,"title":"Hello","artist":"World"}"""
+            } else "{}"
+            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/ratelimited/manifest.json") { ex ->
+            rateLimitHits.incrementAndGet()
+            ex.responseHeaders.add("Retry-After", "10")
+            ex.sendResponseHeaders(429, 0)
+            ex.close()
+        }
+        server.createContext("/ratelimited/search") { ex ->
+            rateLimitHits.incrementAndGet()
+            ex.responseHeaders.add("Retry-After", "10")
+            ex.sendResponseHeaders(429, 0)
+            ex.close()
+        }
+        server.createContext("/bad/addon.js") { ex ->
+            val body = "export default {}".toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/javascript")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/bad/setup/manifest.json") { ex ->
+            val body = "<!doctype html><html><body>Setup page</body></html>".toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "text/html")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/bad/cf/manifest.json") { ex ->
+            ex.responseHeaders.add("cf-mitigated", "challenge")
+            ex.responseHeaders.add("Content-Type", "text/html")
+            val body = "<html>Just a moment...</html>".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(403, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val cfg = AddonClient.inspectAndBuildConfig("$base/short/nb")
+            check("Redirect resolved & NullBeat manifest parsed without `resources`", cfg.name == "NullBeat Spec Mock" && cfg.hasCatalog && cfg.hasResolve && cfg.hasIsrc, cfg.resources.toString())
+            check("Path prefix & query params preserved on install", cfg.baseUrl == "$base/nb/$secretSeg" && cfg.urlQueryParams["token"] == "TOK123" && cfg.urlQueryParams["cfg"] == "lossless", cfg.urlQueryParams.toString())
+
+            val hits = AddonClient.searchAddon(cfg, "hello", QualityTier.HI_RES)
+            check("Search preserves secret path & query params", hits.size == 1 && hits[0].id == "n1")
+
+            val cat = AddonClient.loadAddonCatalog(cfg, QualityTier.HI_RES)
+            check("BeatBoss /catalog returns tracks & albums", cat.tracks.size == 1 && cat.albums.size == 1)
+
+            val resolved = AddonClient.resolveTrackByMetadata(cfg, "Hello", "World", "", 210.0, "", QualityTier.HI_RES)
+            check("BeatBoss /resolve returns stream preserving token", resolved.size == 1 && resolved[0].declaredBitDepth == 24)
+
+            // 429 cooldown check
+            val err429 = runCatching { AddonClient.inspectAndBuildConfig("$base/ratelimited/manifest.json") }.exceptionOrNull()?.message.orEmpty()
+            check("HTTP 429 reports Retry-After clearly", err429.contains("429") && err429.contains("10"), err429)
+
+            val rlCfg = AddonConfig("rl.test", "RL", "$base/ratelimited", AddonProtocol.HTTP_ADDON, resources = listOf("search", "stream"))
+            val before = rateLimitHits.get()
+            runCatching { AddonClient.searchAddon(rlCfg, "a", QualityTier.HI_RES) }
+            val cool = AddonClient.cooldownRemainingSec("rl.test")
+            val blocked = runCatching { AddonClient.searchAddon(rlCfg, "b", QualityTier.HI_RES) }.exceptionOrNull()?.message.orEmpty()
+            check("Per-addon 429 cooldown prevents hammering", cool > 0L && rateLimitHits.get() == before + 1 && blocked.contains("rate-limited"), "cool=${cool}s hits=${rateLimitHits.get() - before}")
+            AddonClient.clearCooldown("rl.test")
+
+            val jsErr = runCatching { AddonClient.inspectAndBuildConfig("$base/bad/addon.js") }.exceptionOrNull()?.message.orEmpty()
+            check("Remote .js module explicitly rejected", jsErr.contains("JavaScript"), jsErr)
+
+            val htmlErr = runCatching { AddonClient.inspectAndBuildConfig("$base/bad/setup/manifest.json") }.exceptionOrNull()?.message.orEmpty()
+            check("HTML setup page error is actionable", htmlErr.contains("HTML page"), htmlErr)
+
+            val cfErr = runCatching { AddonClient.inspectAndBuildConfig("$base/bad/cf/manifest.json") }.exceptionOrNull()?.message.orEmpty()
+            check("Cloudflare challenge detected clearly", cfErr.contains("Cloudflare"), cfErr)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun testTrackMatcher() {
+        val original = TrackMatcher.scoreCandidate(
+            targetTitle = "Blinding Lights",
+            targetArtist = "The Weeknd",
+            targetDurationSec = 200,
+            candTitle = "Blinding Lights",
+            candArtist = "The Weeknd",
+            candDurationSec = 200.0,
+        )
+        val slowed = TrackMatcher.scoreCandidate(
+            targetTitle = "Blinding Lights",
+            targetArtist = "The Weeknd",
+            targetDurationSec = 200,
+            candTitle = "Blinding Lights (Slowed + Reverb)",
+            candArtist = "The Weeknd",
+            candDurationSec = 240.0,
+        )
+        val remix = TrackMatcher.scoreCandidate(
+            targetTitle = "Blinding Lights",
+            targetArtist = "The Weeknd",
+            targetDurationSec = 200,
+            candTitle = "Blinding Lights (Club Remix)",
+            candArtist = "DJ Foo",
+            candDurationSec = 210.0,
+        )
+        val cover = TrackMatcher.scoreCandidate(
+            targetTitle = "Blinding Lights",
+            targetArtist = "The Weeknd",
+            targetDurationSec = 200,
+            candTitle = "Blinding Lights (Acoustic Cover)",
+            candArtist = "Random Singer",
+            candDurationSec = 205.0,
+        )
+        val wantedRemix = TrackMatcher.scoreCandidate(
+            targetTitle = "Blinding Lights (Remix)",
+            targetArtist = "The Weeknd",
+            targetRawTitle = "The Weeknd - Blinding Lights (Remix)",
+            targetDurationSec = 210,
+            candTitle = "Blinding Lights (Remix)",
+            candArtist = "The Weeknd",
+            candDurationSec = 210.0,
+        )
+        check("TrackMatcher strongly prefers original over slowed/remix/cover", original > 0.9 && original > slowed + 0.3 && original > remix + 0.3 && original > cover + 0.3, "orig=%.2f slowed=%.2f remix=%.2f cover=%.2f".format(original, slowed, remix, cover))
+        check("TrackMatcher allows remix when source YouTube title asks for remix", wantedRemix > 0.9, "wantedRemix=%.2f".format(wantedRemix))
+    }
+
+    private fun testQrCodeGeneration() {
+        val urlShort = "https://www.google.com/device"
+        val mShort = QrCode.encodeMatrix(urlShort)
+        val urlPair = "http://192.168.1.42:45123/p/0123456789abcdef0123456789abcdef/"
+        val mPair = QrCode.encodeMatrix(urlPair)
+        val png = QrCode.encodePng(urlPair, scale = 6, quietZoneModules = 4)
+
+        check("QR short URL matrix valid (Version 2 = 25x25)", mShort.size == 25 && mShort[0][0] && mShort[3][3] && mShort[0][6])
+        check("QR pairing URL matrix valid (Version 4 = 33x33)", mPair.size == 33 && mPair[0][0] && mPair[mPair.size - 1][0] && mPair[0][mPair.size - 1])
+        val isPng = png.size > 200 && png[0] == 0x89.toByte() && png[1] == 'P'.code.toByte() && png[2] == 'N'.code.toByte() && png[3] == 'G'.code.toByte()
+        check("QR PNG header & size valid", isPng, "${png.size} bytes")
+        val longUrl = "http://192.168.1.42:45123/p/" + "a".repeat(180)
+        val mLong = QrCode.encodeMatrix(longUrl)
+        check("QR Version 9/10 handles long payload", mLong.size >= 49, "${mLong.size}x${mLong.size}")
+    }
+
+    private fun testPairingServerEndToEnd() {
+        val store = AddonStore(InMemoryPrefs())
+        store.saveOAuthState(OAuthTokenState(clientId = "abc.apps.googleusercontent.com", clientSecret = "TOP_SECRET_NEVER_EXPOSE"))
+        val pair = PairingServer(store, bindHost = "127.0.0.1", advertisedHost = "127.0.0.1", ttlMs = 30_000L).start()
+        try {
+            val badToken = httpCall("GET", "http://127.0.0.1:${pair.port}/p/wrongtoken/api/status")
+            check("PairingServer rejects wrong token with 403", badToken.first == 403)
+
+            val badCode = httpCall("POST", "http://127.0.0.1:${pair.port}/pair", """{"code":"999999"}""")
+            check("PairingServer rejects wrong 6-digit code with 403", badCode.first == 403)
+
+            val goodCode = httpCall("POST", "http://127.0.0.1:${pair.port}/pair", """{"code":"${pair.pairingCode}"}""")
+            check("PairingServer accepts valid 6-digit code", goodCode.first == 200 && goodCode.second.contains(pair.token))
+
+            val page = httpCall("GET", pair.baseUrl)
+            check("PairingServer serves mobile HTML UI", page.first == 200 && page.second.contains("DCT Music • Mobile Config"))
+
+            val setRes = httpCall("POST", "${pair.baseUrl}api/settings", """{"qualityTier":"lossless","shuffle":true}""")
+            check("PairingServer updates preferences", setRes.first == 200 && store.getQualityTier() == QualityTier.LOSSLESS && store.isShuffleEnabled())
+
+            val status = httpCall("GET", "${pair.baseUrl}api/status")
+            check("PairingServer status never exposes OAuth clientSecret", status.first == 200 && !status.second.contains("TOP_SECRET_NEVER_EXPOSE") && status.second.contains("\"hasClientSecret\":true"), status.second.take(120))
+        } finally {
+            pair.stop()
+        }
+    }
+
+    private fun testYouTubePlaylistParsingAndPagination() {
+        check("Extract ID from youtube.com", YouTubePlaylists.extractPlaylistId("https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj") == "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj")
+        check("Extract ID from music.youtube.com", YouTubePlaylists.extractPlaylistId("https://music.youtube.com/playlist?list=OLAK5uy_abc1234567890") == "OLAK5uy_abc1234567890")
         val (artist, title) = YouTubePlaylists.splitArtistTitle("Radiohead - Creep (Official Music Video)", "Radiohead - Topic")
         check("Split Artist - Title strips noise", artist == "Radiohead" && title == "Creep", "$artist / $title")
+        check("Colon duration parser", YouTubePlaylists.parseColonDurationSec("3:42") == 222 && YouTubePlaylists.parseColonDurationSec("1:02:03") == 3723)
 
-        val mockJson = JSONObject("""
+        val mockPage1 = JSONObject("""
             {
               "metadata": {"playlistMetadataRenderer": {"title": "My Hi-Res Mix"}},
+              "sidebar": {"playlistSidebarRenderer": {"items": [{"playlistSidebarPrimaryInfoRenderer": {"stats": [{"runs": [{"text": "2 videos"}]}]}}]}},
               "contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
                 {"itemSectionRenderer": {"contents": [
                   {"lockupViewModel": {
                     "contentId": "abc12345678",
+                    "contentImage": {"thumbnailViewModel": {"overlays": [{"thumbnailBottomOverlayViewModel": {"badges": [{"thumbnailBadgeViewModel": {"text": "3:42"}}]}}]}},
                     "metadata": {"lockupMetadataViewModel": {
                       "title": {"content": "Artist One - Song One (Official Audio)"},
                       "metadata": {"contentMetadataViewModel": {"metadataRows": [{"metadataParts": [{"text": {"content": "Artist One - Topic"}}]}]}}
                     }}
-                  }}
+                  }},
+                  {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "CONT_TOKEN_2"}}}}
                 ]}}
               ]}}}}]}}
             }
         """.trimIndent())
-        val parsed = YouTubePlaylists.parseInitialDataJson("PLTEST1234567", "https://youtube.com/playlist?list=PLTEST1234567", mockJson)
-        check("2026 lockupViewModel parsed", parsed.title == "My Hi-Res Mix" && parsed.tracks.size == 1 && parsed.tracks[0].title == "Song One" && parsed.tracks[0].artist == "Artist One")
-        val score = YouTubePlaylists.matchScore("Song One", "Artist One", "Song One (Remastered)", "Artist One")
-        check("Track matcher scores accurate match high", score >= 0.7, "score=$score")
+        val p1 = YouTubePlaylists.parseInitialDataWithContinuation("PLTEST1234567", "https://youtube.com/playlist?list=PLTEST1234567", mockPage1)
+        check("2026 lockupViewModel + duration + continuation extracted", p1.playlist.tracks.size == 1 && p1.playlist.tracks[0].durationSec == 222 && p1.continuationToken == "CONT_TOKEN_2" && p1.playlist.trackCountExpected == 2)
+
+        val mockPage2 = JSONObject("""
+            {
+              "onResponseReceivedActions": [{
+                "appendContinuationItemsAction": {
+                  "continuationItems": [
+                    {"playlistVideoRenderer": {"videoId": "def87654321", "title": {"runs": [{"text": "Artist Two - Song Two"}]}, "shortBylineText": {"runs": [{"text": "Artist Two"}]}, "lengthSeconds": "195"}}
+                  ]
+                }
+              }]
+            }
+        """.trimIndent())
+        val (more, tok2) = YouTubePlaylists.parseContinuationJson(mockPage2, 1)
+        check("InnerTube continuation page parsed", more.size == 1 && more[0].videoId == "def87654321" && more[0].durationSec == 195 && more[0].orderIndex == 1 && tok2 == null)
+    }
+
+    private fun testYouTubeAuthMockFlow() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${server.address.port}"
+        val pollCount = AtomicInteger(0)
+
+        server.createContext("/device/code") { ex ->
+            val b = """{"device_code":"DEV123","user_code":"ABCD-EFGH","verification_url":"https://www.google.com/device","expires_in":1800,"interval":5}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/token") { ex ->
+            val n = pollCount.incrementAndGet()
+            val (code, json) = when (n) {
+                1 -> 400 to """{"error":"authorization_pending"}"""
+                2 -> 400 to """{"error":"slow_down"}"""
+                else -> 200 to """{"access_token":"ATOK","refresh_token":"RTOK","expires_in":3600}"""
+            }
+            val b = json.toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(code, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/channels") { ex ->
+            val b = """{"items":[{"snippet":{"title":"DCT Tester"},"contentDetails":{"relatedPlaylists":{"likes":"LL123"}}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/playlists") { ex ->
+            val q = ex.requestURI.rawQuery.orEmpty()
+            val json = if (q.contains("pageToken=P2")) {
+                """{"items":[{"id":"PLPRIV","snippet":{"title":"Private Mix"},"status":{"privacyStatus":"private"},"contentDetails":{"itemCount":1}}]}"""
+            } else {
+                """{"nextPageToken":"P2","items":[{"id":"PLPUB","snippet":{"title":"Public Mix"},"status":{"privacyStatus":"public"},"contentDetails":{"itemCount":1}}]}"""
+            }
+            val b = json.toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/playlistItems") { ex ->
+            val b = """{"items":[{"snippet":{"title":"Song A - Artist A","videoOwnerChannelTitle":"Artist A"},"contentDetails":{"videoId":"VID1"}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/videos") { ex ->
+            val b = """{"items":[{"id":"VID1","contentDetails":{"duration":"PT3M42S"}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/revoke") { ex ->
+            ex.sendResponseHeaders(200, 0)
+            ex.close()
+        }
+        server.start()
+        try {
+            val store = AddonStore(InMemoryPrefs())
+            val sess = YouTubeAuth.requestDeviceCode("demo.apps.googleusercontent.com", "$base/device/code")
+            check("OAuth device code parsed", sess.userCode == "ABCD-EFGH" && sess.deviceCode == "DEV123")
+            val r1 = YouTubeAuth.pollDeviceToken("demo.apps.googleusercontent.com", "sec", sess.deviceCode, "$base/token")
+            val r2 = YouTubeAuth.pollDeviceToken("demo.apps.googleusercontent.com", "sec", sess.deviceCode, "$base/token")
+            val r3 = YouTubeAuth.pollDeviceToken("demo.apps.googleusercontent.com", "sec", sess.deviceCode, "$base/token")
+            check("OAuth handles pending / slow_down / authorized", r1 is YouTubeAuth.PollResult.Pending && r2 is YouTubeAuth.PollResult.SlowDown && r3 is YouTubeAuth.PollResult.Authorized)
+            store.saveOAuthState((r3 as YouTubeAuth.PollResult.Authorized).state)
+
+            val (acct, summaries) = YouTubeAuth.fetchAccountAndPlaylists(store, apiBase = base, tokenUrl = "$base/token")
+            check("OAuth fetches account, Liked, and paginated playlists", acct.accountName == "DCT Tester" && summaries.size == 3 && summaries.any { it.id == "LL123" } && summaries.any { it.id == "PLPRIV" }, summaries.map { it.title }.toString())
+
+            val pl = YouTubeAuth.fetchPlaylistTracks(store, summaries.first { it.id == "PLPRIV" }, apiBase = base, tokenUrl = "$base/token")
+            check("OAuth playlist tracks + ISO-8601 duration fetched", pl.tracks.size == 1 && pl.tracks[0].durationSec == 222)
+
+            YouTubeAuth.revokeAndDisconnect(store, "$base/revoke")
+            check("OAuth disconnect clears tokens & preserves Client ID", !store.getOAuthState().isConnected && store.getOAuthState().clientId == "demo.apps.googleusercontent.com")
+        } finally {
+            server.stop(0)
+        }
     }
 
     private fun testProviderMainPageMetadata() {
         try {
             val provider = MusicProvider(AddonStore(InMemoryPrefs()))
             check("Provider hasMainPage is true", provider.hasMainPage)
-            check("Provider mainPage list is NON-EMPTY (CSWeb TV root cause fix)", provider.mainPage.size >= 5, "sections=${provider.mainPage.map { it.name }}")
+            check("Provider mainPage has 7 v3 sections", provider.mainPage.size == 7, "sections=${provider.mainPage.map { it.name }}")
             check("Provider supportedTypes contains Others and Music", provider.supportedTypes.any { it.name == "Others" } && provider.supportedTypes.any { it.name == "Music" })
         } catch (e: NoClassDefFoundError) {
             println("[SKIP] Provider instantiation on bare JVM requires CloudStream runtime dep (${e.message}); verified directly in classes.dex via dexdump")
@@ -258,6 +608,11 @@ object DctMusicTest {
         val src = tracks.first().sources.first()
         val probe = AudioVerifier.probeRemote(src.url, src.headers, src.declaredDurationSec)
         check("Live test.flac verified 24-bit/44.1kHz FLAC", probe.probed && probe.isLossless && probe.bitDepth == 24 && probe.sampleRateHz == 44100, AudioVerifier.formatQualityLabel(src, probe))
+    }
+
+    private fun testLiveRedirectToCatalog() {
+        val cfg = AddonClient.inspectAndBuildConfig("https://github.com/passshare7-art/DCT-Music/raw/main/catalog.json")
+        check("Live GitHub raw redirect resolves to DCT_CATALOG", cfg.protocol == AddonProtocol.DCT_CATALOG && cfg.baseUrl.contains("raw.githubusercontent.com"), UrlPolicy.redact(cfg.baseUrl))
     }
 
     private fun testLiveArchiveOrg() {
@@ -287,7 +642,31 @@ object DctMusicTest {
     }
 
     private fun testLiveYouTubePublicPlaylist() {
-        val pl = YouTubePlaylists.fetchPublicPlaylist("https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj")
-        check("Live YouTube public playlist parsed", pl.tracks.isNotEmpty(), "${pl.title} (${pl.tracks.size} tracks)")
+        val pages = AtomicInteger(0)
+        val pl = YouTubePlaylists.fetchPublicPlaylist("https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj") { p, _ ->
+            pages.set(p)
+        }
+        check("Live YouTube public playlist parsed (with pagination callback)", pl.tracks.isNotEmpty() && pages.get() >= 1, "${pl.title} (${pl.tracks.size} tracks, ${pages.get()} page(s), expected=${pl.trackCountExpected})")
+    }
+
+    private fun httpCall(method: String, url: String, jsonBody: String? = null): Pair<Int, String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection)
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            if (jsonBody != null) {
+                val bytes = jsonBody.toByteArray(StandardCharsets.UTF_8)
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(bytes) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { String(it.readBytes(), StandardCharsets.UTF_8) }.orEmpty()
+            return code to body
+        } finally {
+            conn.disconnect()
+        }
     }
 }

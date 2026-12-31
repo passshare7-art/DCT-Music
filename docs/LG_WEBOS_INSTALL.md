@@ -1,77 +1,86 @@
-# Installing DCT Music on LG webOS (CSWeb TV)
+# Installing & Configuring DCT Music v3 on LG webOS (CSWeb TV)
 
-## Important Compatibility Distinction
+## 1. Repository & Automatic Update
 
-LG webOS does **not** run the Android CloudStream APK directly. To load `.cs3` extensions on an LG webOS TV without a companion PC or personal server, use **[CSWeb TV (`sostk/cloudstream-webos-native`)](https://github.com/sostk/cloudstream-webos-native)**, a native C++ webOS TV app with a bundled Android Runtime (ART).
+LG webOS runs `.cs3` extensions via **[CSWeb TV (`sostk/cloudstream-webos-native`)](https://github.com/sostk/cloudstream-webos-native)** v1.1.1+.
 
-- **Verified client architecture:** CSWeb TV v1.1.1+ (`org.csweb.tv`), released December 2026.
-- **TV firmware note:** CSWeb TV requires LG Developer Mode (`ares-install` or webOS Dev Manager). Your TV's kernel architecture determines whether you install the main `arm64`/AArch64 build (`org.csweb.tv`) or the legacy ARMv7 build (`org.csweb.tv.legacy`).
+- **Repository URL (unchanged from v2):**
 
-## Step 1: Install CSWeb TV (if not already installed)
+  ```text
+  https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/repo.json
+  ```
 
-1. Enable **Developer Mode** on your LG webOS TV and connect it in **webOS Dev Manager** (or `ares-setup-device`).
-2. Download the latest `.ipk` from [CSWeb TV Releases](https://github.com/sostk/cloudstream-webos-native/releases).
-3. Install the `.ipk` to your TV and launch **CSWeb TV**.
+  *(Deep link: `cloudstreamrepo://raw.githubusercontent.com/passshare7-art/DCT-Music/main/repo.json`)*
 
-## Step 2: Add the DCT Music Repository
+- **Automatic v2 → v3 update:** Existing v2 users automatically receive `DCTMusic.cs3` v3. All installed add-ons, saved playlists, audio quality settings, custom catalog URLs, and OAuth Client IDs are preserved in `SharedPreferences("dct.music.v1")`.
+- **Short installation code:** None registered. CSWeb TV resolves shortcodes via third-party `cutt.ly` / `py.md` redirects; use the full URL above.
 
-In CSWeb TV:
+## 2. Home Screen Sections
 
-1. Open **Settings → Extensions → Add Repository**.
-2. Enter this repository URL verbatim:
+On CSWeb TV Home, select the **`Others`** category chip and choose **DCT Music** in the Source picker. DCT Music v3 exposes 7 sections:
 
-   ```text
-   https://raw.githubusercontent.com/passshare7-art/DCT-Music/main/repo.json
-   ```
+1. **My Music Library** — optional custom `catalog.json` tracks (`test.flac` reference preserved) + installed `DCT_CATALOG` tracks.
+2. **YouTube Playlists** — imported public, unlisted, and synced personal/liked playlists (unmatched counts shown inline).
+3. **Installed Add-ons** — populated via `GET /catalog` on enabled add-ons that declare catalog support (does not spam `/search` on Home load).
+4. **Trending Songs** — Audius public catalog.
+5. **Albums** — Archive.org lossless albums + Audius albums/playlists.
+6. **Artists** — Audius artists.
+7. **Hi-Res and Lossless Music** — Archive.org 24-bit FLAC releases.
 
-   *(Deep link scheme also accepted by CSWeb TV: `cloudstreamrepo://raw.githubusercontent.com/passshare7-art/DCT-Music/main/repo.json`)*
+## 3. Configure via Phone (QR Code — No Remote Typing)
 
-3. Name it `DCT Music` and download/add it.
-4. Open the **DCT Music** repository and install **DCT Music** (v2).
+1. Open **Settings → Extensions → DCT Music → (gear icon)**.
+2. Select **Configure via Phone (QR Code)**.
+3. Ensure your phone is on the **same Wi-Fi network** as your LG TV.
+4. Scan the QR code displayed on the TV (or open the short `http://<TV-IP>:<port>/` fallback URL and enter the **6-digit pairing code** shown on screen).
+5. On the mobile page, you can:
+   - Install, test, enable/disable, or remove music add-ons (shortened or direct links).
+   - Import, refresh, rename, or delete YouTube / YouTube Music playlists.
+   - Save your Google OAuth TV credentials, start Device Login, sync playlists, or disconnect.
+   - Change Audio Quality (`Hi-Res`, `Lossless`, `High`, `Low`), toggle playlist Shuffle, or set an optional custom `catalog.json`.
+6. Select **Stop & Close** on the TV when finished. The temporary pairing server uses a 128-bit random token, locks after 5 wrong 6-digit code attempts, auto-expires after 10 minutes, and never uploads settings or secrets to any external server.
 
-> **Note on short installation codes:** CSWeb TV resolves bare shortcodes via `https://cutt.ly/<code>` or `!<code` via `https://py.md/<code>`. No third-party redirect shortcode was registered for DCT Music (no external account/API token was provided), so use the full `raw.githubusercontent.com` URL above.
+## 4. Public / Unlisted YouTube & YouTube Music Playlists (No Login)
 
-## Step 3: Make DCT Music Visible on Home (Root-Cause Note)
+1. Open **YouTube Playlists → + Import Public / Unlisted Playlist** (or use the Phone QR page).
+2. Paste any of:
+   - `https://www.youtube.com/playlist?list=PL...`
+   - `https://music.youtube.com/playlist?list=OLAK...`
+   - A watch URL with `&list=...`
+   - A bare playlist ID (`PL...`, `OLAK...`, `UU...`, `FL...`, `RD...`)
+   - A shortened playlist URL (`youtu.be`, `cutt.ly`, `is.gd`, etc.)
+3. DCT Music shows live page progress, extracts title, artist, album, duration, artwork, and original track order (100 tracks/page via `WEB_REMIX` InnerTube browse, up to 2,000 tracks), deduplicates tracks, and persists failed imports for one-click retry.
+4. When a track plays, `TrackMatcher` searches enabled add-ons (plus Audius and Archive.org fallbacks), penalizes covers/remixes/slowed/live versions unless requested, and verifies real audio headers. Failed tracks appear under **Unmatched Tracks**, where you can pick a manual match override.
 
-CSWeb TV's Home category chips only include: `Movies`, `TV Series`, `Anime`, `Asian`, `Cartoons`, `Documentaries`, `Livestreams`, `Torrents`, `NSFW`, and `Others` (there is no dedicated `Music` chip in CSWeb TV).
+> **Important:** Importing a YouTube playlist does **not** make YouTube's audio lossless. Lossless playback requires a matched stream from an enabled authorized add-on, Archive.org, or your custom catalog.
 
-1. On **Home**, select the **`Others`** category chip (default chips only select `Movies` and `TV Series`).
-2. Open the **Source** button (top-right) and choose **DCT Music** (you can also pin it so it appears first).
-3. You should now see the rows:
-   - **My Library & Playlists** (default 24-bit/44.1 kHz `test.flac` + any imported YouTube playlists)
-   - **Hi-Res 24-bit FLAC (Archive.org)**
-   - **Lossless Albums (Archive.org)**
-   - **Trending Songs (Audius)**
-   - **Albums & Playlists (Audius)**
-   - **Artists (Audius)**
-   - **Installed Add-ons** (populated once you add a BitChord/LastWave HTTP add-on)
+## 5. Connecting a Personal YouTube Account (Google OAuth 2.0 TV Device Flow)
 
-## Step 4: Configure Add-ons, Quality & YouTube Playlists (Remote Control)
+Because DCT Music is a free (₹0) open extension with **zero embedded secrets**, Google requires **your own** OAuth 2.0 TV Client ID for private/liked playlists:
 
-1. Go to **Settings → Extensions → DCT Music**.
-2. Select the **gear icon** (Plugin Settings). *(Requires CSWeb TV v1.1.1+ for AlertDialog plugin settings rendering.)*
-3. Use your LG Magic Remote **Up / Down / OK / Back** buttons to navigate:
-   - **Music Add-ons:** Install BitChord/LastWave HTTP add-on URLs or `catalog.json` URLs; enable, disable, test connection, or remove add-ons.
-   - **Custom Catalog URL:** Override the default `catalog.json` endpoint.
-   - **Audio Quality:** Choose Hi-Res Lossless (up to 24-bit/192 kHz), Lossless, High, or Low.
-   - **YouTube Playlists:** Import any public/unlisted YouTube playlist URL (`?list=PL...`) with zero Google login.
-   - **Verify Lossless FLAC Test Stream:** Probes `test.flac` over HTTP Range bytes and displays the real binary header result.
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) (free tier, ₹0).
+2. Create a new project and enable **YouTube Data API v3**.
+3. Open **OAuth consent screen**: choose **External** (or Internal), fill in an app name, and add your Google email under **Test users**.
+4. Open **Credentials → Create Credentials → OAuth client ID** → Application type: **TVs and Limited Input devices**.
+5. Copy the **Client ID** (`*.apps.googleusercontent.com`) and optional **Client secret** (Google TV clients may issue a non-confidential secret required during `/token` exchange).
+6. Enter them in DCT Music under **YouTube Account → OAuth TV Setup** (or on the QR phone page). They are stored **locally on your TV only** and never committed or sent anywhere except `oauth2.googleapis.com`.
+7. Choose **Connect YouTube Account (Device Code + QR)**, scan the QR code for `https://www.google.com/device`, enter the code, and approve `youtube.readonly` on your phone.
+8. Choose **Sync Personal & Liked Playlists**.
 
-## Step 5: Audio Output Honesty on LG webOS
+**Google OAuth blockers / limitations to know:**
+- **Testing mode 7-day token expiry:** Unverified apps in Testing mode receive refresh tokens that expire after **7 days** (requiring quick re-approval on your phone).
+- **Public distribution requires Sensitive Scope verification:** Publishing a shared Client ID for everyone requires Google's Sensitive Scope review (and privacy policy / demo video / domain verification) for `youtube.readonly`.
+- **Quota:** Free YouTube Data API v3 quota is `10,000` units/day (sufficient for personal playlist sync).
+- **No password collection:** DCT Music never asks for your Google password.
 
-DCT Music verifies the actual **source bytes** (FLAC `fLaC` + `STREAMINFO`, bit depth, sample rate, channels, average bitrate). What leaves your TV speakers / eARC soundbar depends on the media backend CSWeb TV selects on your TV model:
+## 6. Audio Output & Playback Notes on LG webOS
 
-| CSWeb TV / WNK Backend | FLAC Decoding | Output Path | Lossless? |
-|---|---|---|---|
-| **NDL v2** | Decoded by bundled FFmpeg (`libflac`) | PCM | Preserves PCM (subject to TV sample rate/hardware mixer) |
-| **Starfish** | Decoded by bundled FFmpeg (`libflac`) | **Re-encoded to AC-3** (256 kbps stereo, 32/44.1/48 kHz max) | **Lossy** re-encode |
-| **Android CloudStream (ExoPlayer)** | Native FLAC decoder | AudioTrack / USB DAC | Depends on Android OS/DAC mixer |
+| Aspect | Actual Behavior on CSWeb TV |
+|---|---|
+| Source quality check | Binary HTTP `Range` probing (`fLaC STREAMINFO`, `RIFF/WAVE`, `OggS`, `MP4/M4A/ALAC`, `MP3`) verifies real codec, bit depth, sample rate, channels, and bitrate |
+| TV output backend | **NDL v2** passes decoded PCM; **Starfish** re-encodes FLAC to lossy **AC-3** (max 48 kHz). Bit-perfect hardware output is **not verified** on physical TV |
+| Next / Previous / Continuous playlist | Supported via CSWeb TV episode auto-advance (`TvSeriesLoadResponse` + `autoplay_next_key`) |
+| Shuffle | Supported via **YouTube Playlists → Shuffle Playlist Order: ON/OFF** |
+| Repeat / Background playback | **Not exposed** to `.cs3` plugins in CSWeb TV (`pause_for_background()` releases the player) |
 
-Physical playback on an LG TV has **not** been executed from this remote Linux build environment. Verify actual sound output on your TV starting at **low volume** with the 5-second `test.flac` tone.
-
-## Troubleshooting
-
-- **"DCT Music has no home page"**: Update DCT Music to **v2** (v1 omitted `MainAPI.mainPage`, which CSWeb TV requires).
-- **Plugin settings gear icon missing**: Ensure you are running **CSWeb TV v1.1.1+**. Earlier builds did not render `openSettings` dialogs.
-- **No sound or unexpected error**: Check CSWeb TV logs at `/tmp/org.csweb.tv/events.log` and `/tmp/org.csweb.tv/runtime.log` via webOS Dev Manager.
-- **Add-on URL rejected**: DCT Music enforces HTTPS for public hosts (or `http://` only for private RFC-1918 LAN IPs / `127.0.0.1`), blocks userinfo in URLs, and skips DRM-encrypted streams.
+Start at **low volume** when testing `test.flac` on your LG TV.
