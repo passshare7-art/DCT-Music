@@ -802,6 +802,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
 #np.qmode .np-q{max-height:24vh}
 #np.qmode .np-t,#np.qmode .np-a{-webkit-line-clamp:1}
 #np-status{font-size:.78rem}
+</style><style>
+#np .seek-fill,#dock .seek-fill{width:100%;transform-origin:left center;transform:scaleX(0);transition:transform .24s linear,height .15s ease}
+#np .seek-fill{transform:translateY(-50%) scaleX(0)}
+#np .seek:active .seek-fill,body:not(.is-playing) .seek-fill{transition:none}
+html.realtv #np .np-art{transition:transform .28s ease-out;box-shadow:0 12px 32px #0005}
+html.realtv #np{transition:transform .26s ease-out,visibility 0s .26s}
+html.realtv #np.open{transition:transform .26s ease-out}
+@media(prefers-reduced-motion:reduce){#np .seek-fill,#dock .seek-fill,html.realtv #np,html.realtv #np.open{transition:none}}
 </style></head>
 <body>
 
@@ -1582,7 +1590,7 @@ function playbackStarted(){
  const label=$('#np-status');
  label.textContent='Match '+secs(x.match-x.start)+' · Link '+secs(x.link-x.match)+' · Buffer '+secs(now-x.link);
  setTimeout(()=>{if(x.ticket===dctSeq)label.textContent=''},5000);
- DCT.verify(x.url).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;paintMeta()}}).catch(()=>{});
+ DCT.verify(x.url).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;$$('.js-album').forEach(el=>{el.textContent=[x.track.album,v].filter(Boolean).join(' · ')})}}).catch(()=>{});
 }
 
 async function loadAt(i, autoplay = true, openPlayer=false) {
@@ -1609,7 +1617,7 @@ async function loadAt(i, autoplay = true, openPlayer=false) {
     $('#np-status').textContent='Buffering…';audio.src=u;dctLoading=false;
   }catch(e){if(ticket===dctSeq){dctLoading=false;dctFailed=true;$('#np-status').textContent=e.message+' · Play to retry';toast(e.message)}return}
   if (autoplay) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); }
-  paintMeta(); markCurrent(); renderQueue();
+  paintMeta();
   if (!s.radio) api('scrobble', { id: s.id, submission: false }).catch(() => {});
 }
 function next(auto) {
@@ -1663,6 +1671,7 @@ function setArt(el, url, original) {
   if (url) { el.hidden = false; el.onerror = () => { el.hidden = true; }; if (el.getAttribute('src') !== url) el.src = url; }
   else { el.hidden = true; el.removeAttribute('src'); }
 }
+let lastVisual=null;
 function paintMeta() {
   const s = cur();
   $('#dock').hidden=!s;
@@ -1671,14 +1680,18 @@ function paintMeta() {
   $$('.js-album').forEach(e => { e.textContent = s ? [s.album,s.dctQuality].filter(Boolean).join(' · ') : ''; });
   document.body.classList.toggle('is-radio', !!(s && s.radio));
   $$('.np-art .ph use, .js-art + .ph use').forEach(u => u.setAttribute('href', s && s.radio ? '#i-radio' : '#i-note'));
+  const visual=s?(s.radio?'radio:'+s.title:s.coverArt||s.id):'';
+  if(visual!==lastVisual){
+    lastVisual=visual;
   $$('.js-art').forEach(e => setArt(e, s && !s.radio ? coverUrl(s.coverArt || s.id, e.closest('.np') ? 800 : 160) : '',s&&s.coverArt));
   $('#np-bg').style.backgroundImage = s && s.radio ? radioBackdrop(s.title) : s && (s.coverArt || s.id) ? REAL_TV ? '' : `url("${coverUrl(s.coverArt || s.id, 200)}")` : '';
   softBackdrop(s && !s.radio && (s.coverArt || s.id) ? coverUrl(s.coverArt || s.id, 64) : '');
   npAccent(s && !s.radio && (s.coverArt || s.id) ? coverUrl(s.coverArt || s.id, 64) : '');
   $$('.np-art').forEach(e => { e.style.background = s && s.radio ? radioTile(s.title) : ''; });
+  }
   document.title = s ? `${s.title} · ${s.artist}` : 'DCT Music';
   setHeart(!!s && stars.has(s.id));
-  if (inLyrics()) renderLyrics();
+  if (inLyrics() && s && lyFor!==s.id) renderLyrics();
   paintProgress();
   if ('mediaSession' in navigator && s) {
     try {
@@ -1691,22 +1704,37 @@ function paintMeta() {
 }
 let dragging = false, dragT = 0;
 function dur() { return isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (cur() ? cur().duration || 0 : 0); }
-function paintProgress() {
-  const d = dur(), t = audio.currentTime || 0;
-  const frac = d ? Math.min(1, t / d) : 0;
-  const live = !!(cur() && cur().radio);
-  $$('.js-cur').forEach(e => {
-    if (live) { if (e.getAttribute('data-live') !== '1') { e.setAttribute('data-live', '1'); e.innerHTML = '<i class="live-dot"></i>LIVE'; } }   // set once: rebuilding it four times a second made the TV stutter
-    else { if (e.getAttribute('data-live')) e.removeAttribute('data-live'); e.textContent = fmt(t); }
-  });
-  $$('.js-dur').forEach(e => { const v = live ? '' : fmt(d); if (e.textContent !== v) e.textContent = v; });
-  if (!dragging) setSeek(frac);
-  syncLyrics();
+const clocks=$$('.js-cur'),totals=$$('.js-dur'),sliders=$$('.js-seek'),fills=$$('.seek-fill');
+let lastFraction=-1,progressFrame=null;
+function scheduleProgress(){
+ if(document.hidden||progressFrame!==null)return;
+ progressFrame=requestAnimationFrame(()=>{progressFrame=null;paintProgress()});
 }
-function setSeek(frac) {
-  const v = Math.round(frac * 1000), w = (frac * 100) + '%';
-  $$('.js-seek').forEach(r => { r.value = v; });
-  $$('.seek-fill').forEach(f => { f.style.width = w; });
+function paintProgress(){
+ const song=cur(),live=!!(song&&song.radio);
+ const d=dctLoading?(song&&song.duration||0):dur(),t=dctLoading?0:audio.currentTime||0;
+ if(!dragging){
+  const stamp=fmt(t);
+  clocks.forEach(e=>{
+   if(live){if(!e.hasAttribute('data-live')){e.setAttribute('data-live','1');e.innerHTML='<i class="live-dot"></i>LIVE'}}
+   else {if(e.hasAttribute('data-live'))e.removeAttribute('data-live');if(e.textContent!==stamp)e.textContent=stamp}
+  });
+  setSeek(d?Math.min(1,t/d):0);
+ }
+ const end=live?'':fmt(d);
+ totals.forEach(e=>{if(e.textContent!==end)e.textContent=end});
+ if(!dctLoading)syncLyrics()
+}
+function setSeek(frac){
+ if(frac===lastFraction)return;
+ const immediate=dragging||Math.abs(frac-lastFraction)>.012||frac===0;
+ lastFraction=frac;
+ const value=Math.round(frac*1000);
+ sliders.forEach(r=>{if(+r.value!==value)r.value=value});
+ fills.forEach(f=>{
+  f.style.transitionDuration=immediate?'0s':'';
+  f.style.transform=(f.parentNode.id==='dock'?'':'translateY(-50%) ')+'scaleX('+frac+')';
+ })
 }
 function markCurrent() {
   const id = cur() && cur().id;
@@ -1716,14 +1744,14 @@ function markCurrent() {
 audio.addEventListener('play', () => document.body.classList.add('is-playing'));
 audio.addEventListener('pause', () => document.body.classList.remove('is-playing'));
 audio.addEventListener('timeupdate', () => {
-  paintProgress();
+  scheduleProgress();
   const s = cur();
   if (s && !s.radio && !P.scrobbled && audio.currentTime > Math.min(dur() * 0.5, 240) && audio.currentTime > 15) {
     P.scrobbled = true; api('scrobble', { id: s.id, submission: true }).catch(() => {});
   }
 });
-audio.addEventListener('loadedmetadata', paintProgress);
-setInterval(() => { if (!audio.paused) paintProgress(); }, 250);
+['loadedmetadata','durationchange','seeked','pause','ended','playing'].forEach(event=>audio.addEventListener(event,scheduleProgress));
+document.addEventListener('visibilitychange',scheduleProgress);
 audio.addEventListener('playing', () => { P.errors = 0; playbackStarted(); });
 audio.addEventListener('ended', () => { if (cur() && cur().radio) { toast('The station stopped. Press play to try again.'); return; } next(true); });
 audio.addEventListener('error', () => {
@@ -1857,12 +1885,15 @@ async function renderLyrics() {
   if (lyFor !== s.id || !inLyrics()) return;
   lyData = d;
   if (!d) { list.innerHTML = '<p class="ly-msg">No lyrics for this song.</p>'; return; }
-  list.innerHTML = lyHtml(d); lyRows = []; list.scrollTop = 0; syncLyrics(true);
+  list.innerHTML=lyHtml(d);
+  lyRows=Array.from(list.querySelectorAll('.ly-l, .ly-d[data-i]'));
+  lyIntro=list.querySelector('.ly-d[data-intro]');
+  lyDots=Array.from(list.querySelectorAll('.ly-d'));
   list.scrollTop = 0; syncLyrics(true);
 }
 /* Build the lyric rows. A silent stretch (before the first line, or an empty line) of 3 s or more becomes a
    row of three dots that light up one by one over that stretch. */
-let lyRows = [], lyIntro = null;
+let lyRows = [], lyIntro = null, lyDots=[];
 function lyHtml(d) {
   const L = d.lines, total = dur();
   let h = '<div class="ly-pad"></div>';
@@ -1890,14 +1921,17 @@ function syncLyrics(force) {
   const L = lyData.lines, tt = t + lyData.offset;
   let lo = 0, hi = L.length - 1, idx = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].t <= tt) { idx = m; lo = m + 1; } else hi = m - 1; }
-  const dots = list.querySelectorAll('.ly-d');
-  dots.forEach(r => paintDots(r, t));
+  lyDots.forEach(r=>{if((t>=+r.dataset.s&&t<=+r.dataset.e)||idx!==lyIdx||force)paintDots(r,t)});
   if (idx === lyIdx && !force) return;
-  lyIdx = idx;
-  const rows = list.querySelectorAll('.ly-l, .ly-d[data-i]');
-  let curEl = null;
-  rows.forEach(r => { const i = +r.dataset.i; r.classList.toggle('on', i === idx); r.classList.toggle('past', i < idx); r.classList.toggle('now', i === idx); if (i === idx) curEl = r; });
-  const intro = list.querySelector('.ly-d[data-intro]');
+  const previous=lyIdx;
+  lyIdx=idx;
+  const start=force?0:Math.max(0,Math.min(previous,idx)),end=force?lyRows.length-1:Math.max(previous,idx);
+  let curEl=lyRows[idx];
+  for(let i=start;i<=end;i++){
+   const row=lyRows[i];if(!row)continue;
+   row.classList.toggle('on',i===idx);row.classList.toggle('past',i<idx);row.classList.toggle('now',i===idx)
+  }
+  const intro=lyIntro;
   if (intro) intro.classList.toggle('now', idx < 0);
   if (idx < 0) curEl = intro;
   if (!curEl) curEl = list.querySelector('.ly-l:not([hidden])');
@@ -1909,7 +1943,7 @@ const LY_MOVE = ['.np-art', '.np-meta', '.np-bar', '.np-ctl', '.np-act'];
 function flipLayout(change) {
   const np = $('#np');
   const els = LY_MOVE.map(q => $(q, np)).filter(Boolean);
-  const canAnim = np.classList.contains('open') && els[0].animate && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const canAnim = !REAL_TV && np.classList.contains('open') && els[0].animate && !matchMedia('(prefers-reduced-motion:reduce)').matches;
   const before = canAnim ? els.map(e => { const r = e.getBoundingClientRect(); return { r, tf: getComputedStyle(e).transform }; }) : null;
   change();
   if (!canAnim) return;
