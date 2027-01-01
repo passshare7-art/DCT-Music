@@ -9,7 +9,7 @@ let open=false,played=false;
 const html=fs.readFileSync('app/index.html','utf8'),status={},track={title:'Test'},P={queue:[track],i:0};
 const noop=()=>{};
 const context={P,dctSeq:0,cur:()=>track,$:x=>x==='#np'?{classList:{contains:()=>open}}:status,setNP:v=>open=v,paintMeta:noop,markCurrent:noop,renderQueue:noop,toast:noop,audio:{pause:()=>played=false,play:()=>played=true},api:async()=>{},DCT:{resolve:async(t,cb)=>{cb({album:'Example',duration:200});return 'fixture'},verify:async()=>''}};
-vm.runInNewContext(html.slice(html.indexOf('let dctLoading='),html.indexOf('function next(auto)')),context);
+vm.runInNewContext(html.slice(html.indexOf('let playedSource='),html.indexOf('function next(auto)')),context);
 (async()=>{await context.loadAt(0,true,true);assert(open&&played);assert.equal(track.album,'Example');assert.equal(track.duration,200);
  let checks=0;context.setTimeout=noop;context.DCT.verify=async()=>{checks++;return ""};await context.loadAt(0);assert.equal(checks,0);context.playbackStarted();context.playbackStarted();assert.equal(checks,1);assert.match(status.textContent,/Buffer/);
 open=false;await context.loadAt(0);assert(!open);

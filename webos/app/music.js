@@ -203,13 +203,27 @@ function artwork(id,size=480){
   u.pathname=u.pathname.replace(/=w\d+-h\d+(?=-|$)/,'=w'+n+'-h'+n);
  return u.href
 }
-async function resolve(t,onMatch,stage){
+function savePick(original,track){
+ if(!original.id||!track.id||!track.source||/https?:/i.test(original.id+track.id))return false;
+ try{
+ const rows=get('picks').filter(r=>r.from!==original.id);
+ rows.unshift({from:original.id,to:track.id,source:track.source});
+ put('picks',rows.slice(0,150));return true
+ }catch(e){return false}
+}
+async function resolve(t,onMatch,stage,skip=[]){
  let issue='Install a compatible add-on in Settings';
- for(let a of addons.filter(x=>x.on&&(!t.source||t.source===x.key))){
+ const pick=get('picks').find(r=>r.from===t.id);
+ const enabled=addons.filter(x=>x.on&&!skip.includes(x.key));
+ const preferred=pick?pick.source:t.source;
+ enabled.sort((a,b)=>Number(b.key===preferred)-Number(a.key===preferred));
+ for(let a of enabled){
  try{
  if(a.until>Date.now()){issue='HTTP 429 · try later';continue}
  if(stage)stage('match');
- const s=t.source?t:await selectTrack(a,t);
+ let s;
+ if(pick&&pick.source===a.key)s=(await find(a,titleFor(t))).find(x=>x.id===pick.to);
+ if(!s)s=t.source===a.key?t:await selectTrack(a,t);
  if(stage)stage('stream');
  if(s.direct){if(onMatch)onMatch(s);return s.direct}
  if(!s.raw)continue;
@@ -337,5 +351,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();
