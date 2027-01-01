@@ -1,5 +1,5 @@
 const Updates=(()=>{
- const current='0.1.19';
+ const current='0.1.20';
  const base='https://raw.githubusercontent.com/passshare7-art/DCT-Music/webos-standalone/webos/';
  const valid=v=>typeof v==='string'&&/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(v);
  function newer(a,b){
@@ -15,8 +15,30 @@ const Updates=(()=>{
   return {version:m.version,notes:m.notes.slice(0,450),ipkHash:m.sha256,ipkUrl:base+'DCT-Music-webOS-'+m.version+'.ipk'}
  }
  let active=null,checking=false;
+ function card(title,version,actions,lines,note=''){
+  menu(title,actions);
+  const panel=$('#choices'),info=$('#choice-info');
+  panel.classList.add('release');
+  panel.setAttribute('aria-label',title);
+  $('#release-version').textContent=version;
+  $('#release-note').textContent=note;
+  info.textContent='';
+  if(Array.isArray(lines)){
+   const heading=document.createElement('b');heading.textContent='What’s new';info.appendChild(heading);
+   for(const line of lines){const row=document.createElement('span');row.textContent=line;info.appendChild(row)}
+  }else info.textContent=lines;
+  $('#versions').lastChild.focus();
+  panel.scrollTop=0
+ }
+ function offer(m){
+  const lines=m.notes.trim().split(/\n+|\.\s+(?=[A-Z])/).filter(Boolean);
+  card('Update available',current+'  →  '+m.version,[
+   ['Update Now',()=>install(m)],
+   ['Remind Me Later',()=>store.set('dct.later',Date.now()+86400000)]
+  ],lines.length&&lines.length<=4?lines.map(t=>/[.!?]$/.test(t)?t:t+'.'):m.notes,'Installing the update may interrupt playback.')
+ }
  function fallback(m){
-  menu('Update not confirmed',[['Close',()=>{}]]);
+  card('Check your installation','Version '+m.version,[['Close',()=>{}]],'');
   const info=$('#choice-info');
   info.textContent='Check your installed version first. If needed, scan to download '+m.version+' and install over the existing app.';
   const qr=qrcode(0,'M');qr.addData(m.ipkUrl);qr.make();
@@ -53,17 +75,15 @@ const Updates=(()=>{
   if(manual)toast('Checking for updates…');
   try{
    const m=parse(await DCT.call('request',{url:base+'latest.json'}));
-   if(!m){if(manual)toast('DCT Music '+current+' is up to date');return}
+   if(!m){
+    if(manual&&$('#choices').hidden&&$('#setup').hidden)card('You’re up to date','Version '+current,[['Done',()=>{}]],'This TV has the latest version of DCT Music.');
+    return
+   }
    if(!manual&&store.get('dct.later',0)>Date.now())return;
    if(!$('#choices').hidden||!$('#setup').hidden||(!manual&&(!$('#settings').hidden||!audio.paused))){
     toast('Update '+m.version+' available in Settings');return
    }
-   menu('DCT Music '+m.version+' available',[
-    ['Update Now',()=>install(m)],
-    ['Remind Me Later',()=>store.set('dct.later',Date.now()+86400000)]
-   ]);
-   $('#choice-info').textContent='Installed '+current+'\n\nWhat’s new\n'+m.notes+'\n\nUpdating may close the app and interrupt playback.';
-   $('#versions').lastChild.focus()
+   offer(m)
   }catch(e){if(manual)toast('Could not verify the update. Try again later.')}
   finally{checking=false}
  }

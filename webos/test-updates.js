@@ -1,8 +1,8 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const latest=require('./latest.json'),future={...latest,version:'1.0.0',url:'https://other.invalid'};
 let buttons,call,later=0,notice;
-const el={hidden:true,lastChild:{focus(){}},appendChild(){}};
-const ctx={window:{PalmServiceBridge:class{
+const el={classList:{add(){}},setAttribute(){},hidden:true,lastChild:{focus(){}},appendChild(){}};
+const ctx={document:{createElement:()=>({})},window:{PalmServiceBridge:class{
  call(path,p){call={path,...JSON.parse(p)};this.onservicecallback('{"finished":true,"returnValue":true}')}
  cancel(){}
 }},audio:{paused:true},store:{get:()=>later,set:(k,v)=>later=v},DCT:{call:async()=>JSON.stringify(future)},$:()=>el,menu:(name,items)=>buttons=items,toast:t=>notice=t,saveSession(){},setTimeout,clearTimeout};

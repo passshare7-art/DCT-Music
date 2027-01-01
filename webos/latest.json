@@ -1,6 +1,6 @@
 {
   "id": "com.dct.music",
-  "version": "0.1.19",
-  "sha256": "4220d062f93d4c29611f4c4ecedbde4ace2a8c8d1b9907b4a256fed6ea00cd7e",
-  "notes": "Separate song title, film credit and source quality. Improve matching for film suffixes and spacing variants. Reduce hidden progress updates and repeated queue storage writes."
+  "version": "0.1.20",
+  "sha256": "162bcf999e7be4db7a600ddffafc8e163faac123f792c54f6a07aa5e64c25df1",
+  "notes": "A new update screen with clearer release notes and remote-friendly buttons. Check your installed version in Settings."
 }

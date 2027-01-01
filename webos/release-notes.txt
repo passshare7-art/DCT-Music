@@ -1,1 +1,1 @@
-Separate song title, film credit and source quality. Improve matching for film suffixes and spacing variants. Reduce hidden progress updates and repeated queue storage writes.
+A new update screen with clearer release notes and remote-friendly buttons. Check your installed version in Settings.
