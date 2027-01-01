@@ -1,0 +1,470 @@
+{
+  "release": {
+    "id": "com.dct.music",
+    "serviceId": "com.dct.music.bridge",
+    "baseVersion": "0.1.16",
+    "baseCommit": "6b13394",
+    "releasedVersion": "0.1.17",
+    "releasedCommit": "c1b1ed8d0d5b618fb793aecaf59f905c4ffa49ee",
+    "branch": "webos-standalone",
+    "ipkFile": "webos/DCT-Music-webOS-0.1.17.ipk",
+    "ipkSizeBytes": 208264,
+    "ipkSha256": "14c7e1542598f4c949e13f78e423f78e15b81e6106d2e05ce8e92b7de07da564",
+    "directIpkUrl": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/webos-standalone/webos/DCT-Music-webOS-0.1.17.ipk",
+    "manifestUrl": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/webos-standalone/webos/latest.json",
+    "checksumsUrl": "https://raw.githubusercontent.com/passshare7-art/DCT-Music/webos-standalone/webos/SHA256SUMS",
+    "note": "before_* = baseline 0.1.16; after_* = intermediate 0.1.17 prior to Daily Mix replaceQueue fix; final_* = released 0.1.17 at c1b1ed8."
+  },
+  "liveSimulator": {
+    "environment": "Official LG webOS TV 26 Simulator 1.5.0 (Chrome/132 WebAppManager, PalmServiceBridge, PalmSystem, live webos/svc/main.js)",
+    "rapidRemoteBefore": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      400
+    ],
+    "rapidRemoteFinal": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      429,
+      200
+    ],
+    "backKey461Check": {
+      "from": "#/library",
+      "to": "#/listen",
+      "settingsOpened": true,
+      "settingsClosed": true
+    },
+    "before": {
+      "version": "0.1.16",
+      "loadMs": 261,
+      "domInteractiveMs": 213,
+      "domContentLoadedMs": 213,
+      "loadEventEndMs": 217,
+      "firstPaintMs": 172,
+      "firstContentfulPaintMs": 268,
+      "transferSizeBytes": 419038,
+      "hasOpusGlobal": true,
+      "hasOpusLoader": null,
+      "domNodes": 1587,
+      "brokenImgsWithSrc": 0,
+      "consoleLogsCount": 0,
+      "exceptionsCount": 0,
+      "networkFailsCount": 0,
+      "durationAsArtistCount": "present (see before_01_home.png)",
+      "cdpMetrics": {
+        "Documents": 1,
+        "JSEventListeners": 379,
+        "Nodes": 8238,
+        "LayoutCount": 44,
+        "RecalcStyleCount": 56,
+        "LayoutDuration": 0.0974,
+        "RecalcStyleDuration": 0.0869,
+        "ScriptDuration": 0.0381,
+        "TaskDuration": 1.0299,
+        "JSHeapUsedSize": 4119192,
+        "JSHeapTotalSize": 7303168
+      }
+    },
+    "afterIntermediate": {
+      "version": "0.1.17",
+      "loadMs": 320,
+      "domInteractiveMs": 272,
+      "domContentLoadedMs": 272,
+      "loadEventEndMs": 276,
+      "firstPaintMs": 206,
+      "firstContentfulPaintMs": 333,
+      "transferSizeBytes": 425222,
+      "hasOpusGlobal": false,
+      "hasOpusLoader": true,
+      "domNodes": 1587,
+      "brokenImgsWithSrc": 0,
+      "consoleLogsCount": 0,
+      "exceptionsCount": 0,
+      "networkFailsCount": 0,
+      "durationAsArtistCount": 0,
+      "cdpMetrics": {
+        "Documents": 1,
+        "JSEventListeners": 359,
+        "Nodes": 7638,
+        "LayoutCount": 49,
+        "RecalcStyleCount": 59,
+        "LayoutDuration": 0.1052,
+        "RecalcStyleDuration": 0.0745,
+        "ScriptDuration": 0.03,
+        "TaskDuration": 1.0993,
+        "JSHeapUsedSize": 4328388,
+        "JSHeapTotalSize": 8126464
+      }
+    },
+    "final": {
+      "version": "0.1.17",
+      "loadMs": 279,
+      "domInteractiveMs": 238,
+      "domContentLoadedMs": 238,
+      "loadEventEndMs": 242,
+      "firstPaintMs": 188,
+      "firstContentfulPaintMs": 290,
+      "transferSizeBytes": 426018,
+      "hasOpusGlobal": false,
+      "hasOpusLoader": true,
+      "domNodes": 1587,
+      "brokenImgsWithSrc": 0,
+      "consoleLogsCount": 0,
+      "exceptionsCount": 0,
+      "networkFailsCount": 0,
+      "durationAsArtistCount": 0,
+      "cdpMetrics": {
+        "Documents": 1,
+        "JSEventListeners": 359,
+        "Nodes": 7461,
+        "LayoutCount": 42,
+        "RecalcStyleCount": 54,
+        "LayoutDuration": 0.0788,
+        "RecalcStyleDuration": 0.0952,
+        "ScriptDuration": 0.0365,
+        "TaskDuration": 0.9913,
+        "JSHeapUsedSize": 3849964,
+        "JSHeapTotalSize": 8237056
+      }
+    }
+  },
+  "deepTvQa": {
+    "environment": "Chromium/Playwright 1920x1080 Web0S UA with mocked HTTPS APIs/add-on and real 16-bit (/tmp/test.flac, 8s) + 24-bit (repo test.flac, 5s) FLAC playback",
+    "note": "final_deep_report.json added one extra track load during Daily Mix testing, increasing totalArtRequests from 39 (after) to 47 (final).",
+    "before": {
+      "cold": {
+        "wallMs": 1041,
+        "realTV": true,
+        "domInteractive": 215,
+        "domContentLoaded": 215,
+        "loadEventEnd": 227,
+        "fcp": 248,
+        "viewInnerHtmlWrites": 6,
+        "hasOpusGlobal": true,
+        "opusActiveOnStart": false,
+        "domNodes": 883,
+        "heapUsedMB": 2.19,
+        "heapTotalMB": 4.02,
+        "homeSections": 4,
+        "homeCards": 16
+      },
+      "artworkRequests": {
+        "totalArtRequests": 68,
+        "uniqueArtUrls": 17,
+        "duplicateArtRequests": 51,
+        "sampleUrls": [
+          "https://lh3.googleusercontent.com/qa-cover-1=w600-h600-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/600x600bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w100-h100-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj"
+        ]
+      },
+      "setupToggleFocus": {
+        "focusAfterToggle": "pair"
+      },
+      "setupInputArrowKeys": {
+        "stayedInCid": false,
+        "actualFocus": "cs"
+      },
+      "flac16Quality": "FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "flac24Quality": "FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "crossfade": {
+        "xfStartDeck": {
+          "src": "https://fixture-cdn.invalid/track1.flac",
+          "t": 4.6,
+          "mode": 3
+        },
+        "xfMid": {
+          "readySong": "HiRes Sunrise",
+          "fadeActive": true,
+          "audioVol": 0.64,
+          "spareVol": 0.16,
+          "spareReady": 4
+        },
+        "xfAfter": {
+          "swapped": true,
+          "currentTitle": "HiRes Sunrise",
+          "paused": false,
+          "audioVol": 0.73
+        }
+      },
+      "dailyMixAndWrapped": {
+        "wrappedHasStats": true,
+        "dailyState": {
+          "queueLen": 4,
+          "titles": [
+            "Velvet Wave",
+            "Glass Horizon",
+            "Midnight Echo",
+            "HiRes Sunrise"
+          ]
+        }
+      },
+      "stress": {
+        "frameStats": {
+          "frames": 45,
+          "avgMs": 15.99,
+          "maxMs": 16.8,
+          "droppedOver25ms": 0
+        },
+        "leftoverCanvasesDuring": 2,
+        "leftoverCanvasesAfter": 1,
+        "heapBeforeMB": 3.47,
+        "heapAfterMB": 3.05,
+        "heapDeltaMB": -0.42,
+        "nodesBefore": 4669,
+        "nodesAfter": 2337,
+        "listenersBefore": 307,
+        "listenersAfter": 168
+      },
+      "errorsCount": 0,
+      "consoleErrorsCount": 0
+    },
+    "afterIntermediate": {
+      "cold": {
+        "wallMs": 1030,
+        "realTV": true,
+        "domInteractive": 205,
+        "domContentLoaded": 205,
+        "loadEventEnd": 216,
+        "fcp": 272,
+        "viewInnerHtmlWrites": 5,
+        "hasOpusGlobal": false,
+        "opusActiveOnStart": false,
+        "domNodes": 883,
+        "heapUsedMB": 2.61,
+        "heapTotalMB": 4.06,
+        "homeSections": 4,
+        "homeCards": 16
+      },
+      "artworkRequests": {
+        "totalArtRequests": 39,
+        "uniqueArtUrls": 16,
+        "duplicateArtRequests": 23,
+        "sampleUrls": [
+          "https://lh3.googleusercontent.com/qa-cover-1=w600-h600-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/600x600bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w100-h100-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj"
+        ]
+      },
+      "setupToggleFocus": {
+        "focusAfterToggle": "Off · QA FLAC Source"
+      },
+      "setupInputArrowKeys": {
+        "stayedInCid": true,
+        "actualFocus": "cid"
+      },
+      "flac16Quality": "FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "flac24Quality": "FLAC · 24 bit · 44.1 kHz · ~304 kbps avg",
+      "crossfade": {
+        "xfStartDeck": {
+          "src": "https://fixture-cdn.invalid/track1.flac",
+          "t": 4.6,
+          "mode": 3
+        },
+        "xfMid": {
+          "readySong": "HiRes Sunrise",
+          "fadeActive": true,
+          "audioVol": 0.64,
+          "spareVol": 0.16,
+          "spareReady": 4
+        },
+        "xfAfter": {
+          "swapped": true,
+          "currentTitle": "HiRes Sunrise",
+          "paused": false,
+          "audioVol": 0.73
+        }
+      },
+      "dailyMixAndWrapped": {
+        "wrappedHasStats": true,
+        "dailyState": {
+          "queueLen": 7,
+          "titles": [
+            "Midnight Echo",
+            "HiRes Sunrise",
+            "Glass Horizon",
+            "Velvet Wave",
+            "Midnight Echo",
+            "HiRes Sunrise",
+            "Velvet Wave"
+          ]
+        }
+      },
+      "stress": {
+        "frameStats": {
+          "frames": 45,
+          "avgMs": 15.96,
+          "maxMs": 16.8,
+          "droppedOver25ms": 0
+        },
+        "leftoverCanvasesDuring": 2,
+        "leftoverCanvasesAfter": 1,
+        "heapBeforeMB": 4.28,
+        "heapAfterMB": 3.02,
+        "heapDeltaMB": -1.26,
+        "nodesBefore": 9022,
+        "nodesAfter": 2309,
+        "listenersBefore": 556,
+        "listenersAfter": 173
+      },
+      "errorsCount": 0,
+      "consoleErrorsCount": 0
+    },
+    "final": {
+      "cold": {
+        "wallMs": 1036,
+        "realTV": true,
+        "domInteractive": 202,
+        "domContentLoaded": 202,
+        "loadEventEnd": 206,
+        "fcp": 260,
+        "viewInnerHtmlWrites": 5,
+        "hasOpusGlobal": false,
+        "opusActiveOnStart": false,
+        "domNodes": 883,
+        "heapUsedMB": 2.61,
+        "heapTotalMB": 4.06,
+        "homeSections": 4,
+        "homeCards": 16
+      },
+      "artworkRequests": {
+        "totalArtRequests": 47,
+        "uniqueArtUrls": 18,
+        "duplicateArtRequests": 29,
+        "sampleUrls": [
+          "https://lh3.googleusercontent.com/qa-cover-1=w600-h600-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/600x600bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w600-h600-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+          "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+          "https://lh3.googleusercontent.com/qa-cover-3=w100-h100-l90-rj",
+          "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj"
+        ]
+      },
+      "setupToggleFocus": {
+        "focusAfterToggle": "Off · QA FLAC Source"
+      },
+      "setupInputArrowKeys": {
+        "stayedInCid": true,
+        "actualFocus": "cid"
+      },
+      "flac16Quality": "FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "flac24Quality": "FLAC · 24 bit · 44.1 kHz · ~304 kbps avg",
+      "crossfade": {
+        "xfStartDeck": {
+          "src": "https://fixture-cdn.invalid/track1.flac",
+          "t": 4.6,
+          "mode": 3
+        },
+        "xfMid": {
+          "readySong": "HiRes Sunrise",
+          "fadeActive": true,
+          "audioVol": 0.64,
+          "spareVol": 0.16,
+          "spareReady": 4
+        },
+        "xfAfter": {
+          "swapped": true,
+          "currentTitle": "HiRes Sunrise",
+          "paused": false,
+          "audioVol": 0.74
+        }
+      },
+      "dailyMixAndWrapped": {
+        "wrappedHasStats": true,
+        "dailyAnchor": {
+          "title": "Midnight Echo",
+          "id": "v:yt0",
+          "seq": 8,
+          "t": 0.806,
+          "qLen": 7
+        },
+        "dailyState": {
+          "queueLen": 4,
+          "titles": [
+            "Velvet Wave",
+            "Glass Horizon",
+            "Midnight Echo",
+            "HiRes Sunrise"
+          ],
+          "seq": 9,
+          "id": "a:myd039ii:t4",
+          "t": 0.748,
+          "paused": false,
+          "npOpen": true
+        },
+        "queueReplacedWithoutReload": false
+      },
+      "stress": {
+        "frameStats": {
+          "frames": 45,
+          "avgMs": 16.33,
+          "maxMs": 16.8,
+          "droppedOver25ms": 0
+        },
+        "leftoverCanvasesDuring": 2,
+        "leftoverCanvasesAfter": 1,
+        "heapBeforeMB": 3.44,
+        "heapAfterMB": 3.05,
+        "heapDeltaMB": -0.39,
+        "nodesBefore": 2326,
+        "nodesAfter": 2338,
+        "listenersBefore": 176,
+        "listenersAfter": 174
+      },
+      "errorsCount": 0,
+      "consoleErrorsCount": 0
+    }
+  },
+  "liveDailyMixSeamlessCheck": {
+    "before": {
+      "id": "a:myd066mf:t3",
+      "title": "Gamma Song",
+      "seq": 1,
+      "t": 1.333,
+      "qLen": 4,
+      "containsStaleTrack": true
+    },
+    "after": {
+      "id": "a:myd066mf:t3",
+      "title": "Gamma Song",
+      "seq": 1,
+      "t": 2.002,
+      "paused": false,
+      "qLen": 3,
+      "ids": [
+        "a:myd066mf:t3",
+        "a:myd066mf:t1",
+        "a:myd066mf:t2"
+      ],
+      "npOpen": true
+    }
+  },
+  "notes": {
+    "requiredACG": "Omitted intentionally in webos/app/appinfo.json to avoid restricting Luna calls (com.dct.music.bridge, org.webosbrew.hbchannel.service) prior to physical TV verification. ares-package warning documented in webos/README.md.",
+    "beforeBrokenImgsNote": "before_report.json logged brokenImgs: 2 from empty <img class=\"js-art\" hidden> placeholders without a src attribute; confirmed 0 failing images with src via CDP."
+  }
+}

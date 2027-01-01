@@ -1,0 +1,123 @@
+{
+  "prefix": "final",
+  "timestamp": "2027-01-01T13:01:15.057Z",
+  "loadMs": 279,
+  "env": {
+    "ua": "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.6834.207 Safari/537.36 WebAppManager",
+    "realTV": true,
+    "tv": true,
+    "innerW": 1920,
+    "innerH": 1080,
+    "dpr": 0.6666666865348816,
+    "hasPalmBridge": true,
+    "hasWebOSBridge": false,
+    "hasPalmSystem": true,
+    "hasOpusGlobal": false,
+    "hasOpusLoader": true,
+    "version": "0.1.17",
+    "domNodes": 1587,
+    "imgCount": 82,
+    "brokenImgs": 0,
+    "emptySrcImgs": 2,
+    "bodyTextSample": "Listen now\nNow Playing\nLibrary\nFavorites\nListen now\nDaily Mix Listening Wrapped\nExplore YouTube Music\nSIETE\nCLAVE ESPECIAL\nHeaven or Hell\nRod Wave\nNeblina\nAnuel AA & Ovy On The Drums\nTravis Scott - Burn This Shit Down (from GTAVI: The Album)\nTravis Scott\nEl Año Viejo\nTony Camargo\nLow (feat. Travis Scott)\nSZA\nAK47\nMeek Mill\nPicture Me\nKodak Black\nSPIRIT Pre-Teaser (Telugu): Rendu Hrudayalu | Prabhas, Triptii | Sandeep R Vanga |Bhushan K|Vishal M\nT-Series Telugu\nBack In Chicago\nPolo G\nExit\nYoungBoy Never Broke Again\nZai On Da OtherLine\nYTB Fatt\nTe Me Vas\nLos Farmerz\nNo Me Abracen el 31\nFrecuenci",
+    "activeTag": "A:Listen now",
+    "diagnostics": {
+      "1": "",
+      "2": "",
+      "3": ""
+    },
+    "perfTiming": {
+      "domInteractive": 238,
+      "domContentLoaded": 238,
+      "loadEventEnd": 242,
+      "transferSize": 426018
+    },
+    "paints": [
+      {
+        "name": "first-paint",
+        "startTime": 188
+      },
+      {
+        "name": "first-contentful-paint",
+        "startTime": 290
+      }
+    ],
+    "heap": {
+      "usedMB": 9.54,
+      "totalMB": 9.54
+    }
+  },
+  "cdpMetrics": {
+    "Documents": 1,
+    "JSEventListeners": 359,
+    "Nodes": 7461,
+    "LayoutCount": 42,
+    "RecalcStyleCount": 54,
+    "LayoutDuration": 0.0788,
+    "RecalcStyleDuration": 0.0952,
+    "ScriptDuration": 0.0365,
+    "TaskDuration": 0.9913,
+    "JSHeapUsedSize": 3849964,
+    "JSHeapTotalSize": 8237056
+  },
+  "svcTests": {
+    "latestJson": {
+      "ok": true,
+      "ms": 44,
+      "version": "0.1.16"
+    },
+    "indiaChart": {
+      "ok": true,
+      "ms": 476,
+      "count": 25,
+      "sample": {
+        "title": "Ashke",
+        "artist": "Karan Aujla & MXRCI",
+        "coverArt": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/6d/78/f76d78c5-cc9c-f2d6-8603-ba690eaa5c7d/5064089826918_cover.jpg/100x100bb.jpg"
+      }
+    },
+    "ytSearch": {
+      "ok": true,
+      "ms": 463,
+      "songs": 3,
+      "albums": 3,
+      "artists": 6,
+      "sample": {
+        "title": "Best Of Arijit Singh 2024 | Arijit Singh Hits Songs | Arijit Singh Jukebox Songs | MX Player Shows",
+        "artist": "Aj Tiger MG",
+        "coverArt": "https://i.ytimg.com/vi/LDa-7ZSk-LI/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mT4Bc46i9ZGnv1_oFlrcYRsHUmFg"
+      }
+    },
+    "pairRemote": {
+      "ok": true,
+      "urlProto": "http:",
+      "host": "<private-lan-ip>"
+    },
+    "updatesCheck": {
+      "ok": true
+    },
+    "durationAsArtistCount": 0,
+    "badArtistsSample": []
+  },
+  "searchStats": {
+    "hasResults": true,
+    "songRows": 3,
+    "cardCount": 7,
+    "brokenImgs": 0,
+    "totalImgs": 10
+  },
+  "consoleLogs": [],
+  "exceptions": [],
+  "networkReqCount": 66,
+  "networkFails": [],
+  "screenshots": [
+    "../screenshots/final_00_sim_shell.png",
+    "../screenshots/final_01_home.png",
+    "../screenshots/final_02_library.png",
+    "../screenshots/final_03_search.png",
+    "../screenshots/final_04_favorites.png",
+    "../screenshots/final_05_settings.png",
+    "../screenshots/final_06_keys.png",
+    "../screenshots/final_07_setup.png"
+  ]
+}

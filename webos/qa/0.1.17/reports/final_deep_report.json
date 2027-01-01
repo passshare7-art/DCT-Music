@@ -1,0 +1,238 @@
+{
+  "prefix": "final",
+  "checks": {
+    "addonInstall": {
+      "ok": true,
+      "addonCount": 1
+    },
+    "setupToggleFocus": {
+      "focusAfterToggle": "Off · QA FLAC Source"
+    },
+    "setupInputArrowKeys": {
+      "stayedInCid": true,
+      "actualFocus": "cid"
+    },
+    "searchAndOsk": {
+      "query": "test",
+      "songs": 7,
+      "titles": [
+        "Midnight Echo",
+        "HiRes Sunrise",
+        "Glass Horizon",
+        "Velvet Wave",
+        "Midnight Echo",
+        "HiRes Sunrise",
+        "Velvet Wave"
+      ],
+      "artUrls": [
+        "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+        "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+        "https://lh3.googleusercontent.com/qa-cover-3=w100-h100-l90-rj",
+        "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj",
+        "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+        "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+        "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj"
+      ]
+    },
+    "recentSearchArt": {
+      "k": "song",
+      "id": "v:yt0",
+      "name": "Midnight Echo",
+      "sub": "Song · Test Artist",
+      "cover": "https://lh3.googleusercontent.com/qa-cover-1=w120-h120-l90-rj",
+      "song": {
+        "id": "v:yt0",
+        "title": "Midnight Echo",
+        "artist": "Test Artist",
+        "album": "QA Suite",
+        "coverArt": "https://lh3.googleusercontent.com/qa-cover-1=w120-h120-l90-rj",
+        "duration": 8
+      }
+    },
+    "flac16Playback": {
+      "npOpen": true,
+      "title": "Midnight Echo",
+      "albumLine": "QA Suite · FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "status": "Match 0.1s · Link 0.0s · Buffer 0.2s",
+      "paused": false,
+      "currentTime": 1.616,
+      "duration": 8,
+      "readyState": 4,
+      "npArtSrc": "https://lh3.googleusercontent.com/qa-cover-1=w1200-h1200-l90-rj",
+      "npArtNaturalW": 1200,
+      "dockArtSrc": "https://lh3.googleusercontent.com/qa-cover-1=w300-h300-l90-rj",
+      "hasSoftBackdropCanvas": true,
+      "qualityVerified": "FLAC · 16 bit · 44.1 kHz · ~9 kbps avg",
+      "queueLen": 7
+    },
+    "lyrics": {
+      "lymode": true,
+      "lines": 4,
+      "activeLine": "Second line glowing softly"
+    },
+    "backFromLyrics": {
+      "lymode": false,
+      "npOpen": true
+    },
+    "controlsAndSeek": {
+      "pausedTime": {
+        "paused": true,
+        "t": 3.24
+      },
+      "seekedPos": 3.66
+    },
+    "flac24Playback": {
+      "title": "HiRes Sunrise",
+      "qualityVerified": "FLAC · 24 bit · 44.1 kHz · ~304 kbps avg",
+      "albumLine": "QA Suite · FLAC · 24 bit · 44.1 kHz · ~304 kbps avg",
+      "paused": false,
+      "currentTime": 1.34,
+      "duration": 5,
+      "npArtSrc": "https://is1-ssl.mzstatic.com/image/thumb/qa/1200x1200bb.jpg",
+      "npArtNaturalW": 1200,
+      "queueIdx": 1
+    },
+    "prev": {
+      "prevIdx": 1,
+      "afterPrev": {
+        "title": "Midnight Echo",
+        "i": 0
+      }
+    },
+    "miniPlayer": {
+      "beforeMinTime": 0.53,
+      "npOpen": false,
+      "dockVisible": true,
+      "hasDockClass": true,
+      "toastBottomPx": 168,
+      "dockTopFromBottomPx": 165,
+      "focusedId": "dock-open",
+      "paused": false,
+      "currentTime": 1.1,
+      "dockTitle": "Midnight Echo"
+    },
+    "dockNav": {
+      "upFromNavFocus": "dock-open",
+      "downFromDockFocus": "js-seek"
+    },
+    "dockReopen": {
+      "timeBeforeReopen": 2.12,
+      "npOpen": true,
+      "timeAfter": 2.48
+    },
+    "queueAndShuffle": {
+      "qBefore": 7,
+      "shuffleState": {
+        "shuffle": true,
+        "origLen": 7,
+        "qLen": 7
+      }
+    },
+    "crossfade": {
+      "xfStartDeck": {
+        "src": "https://fixture-cdn.invalid/track1.flac",
+        "t": 4.6,
+        "mode": 3
+      },
+      "xfMid": {
+        "readySong": "HiRes Sunrise",
+        "fadeActive": true,
+        "audioVol": 0.64,
+        "spareVol": 0.16,
+        "spareReady": 4
+      },
+      "xfAfter": {
+        "swapped": true,
+        "currentTitle": "HiRes Sunrise",
+        "paused": false,
+        "audioVol": 0.74
+      }
+    },
+    "dailyMixAndWrapped": {
+      "wrappedHasStats": true,
+      "dailyAnchor": {
+        "title": "Midnight Echo",
+        "id": "v:yt0",
+        "seq": 8,
+        "t": 0.806,
+        "qLen": 7
+      },
+      "dailyState": {
+        "queueLen": 4,
+        "titles": [
+          "Velvet Wave",
+          "Glass Horizon",
+          "Midnight Echo",
+          "HiRes Sunrise"
+        ],
+        "seq": 9,
+        "id": "a:myd039ii:t4",
+        "t": 0.748,
+        "paused": false,
+        "npOpen": true
+      },
+      "queueReplacedWithoutReload": false
+    },
+    "artworkRequests": {
+      "totalArtRequests": 47,
+      "uniqueArtUrls": 18,
+      "duplicateArtRequests": 29,
+      "sampleUrls": [
+        "https://lh3.googleusercontent.com/qa-cover-1=w600-h600-l90-rj",
+        "https://is1-ssl.mzstatic.com/image/thumb/qa/600x600bb.jpg",
+        "https://lh3.googleusercontent.com/qa-cover-3=w600-h600-l90-rj",
+        "https://lh3.googleusercontent.com/qa-cover-4=w600-h600-l90-rj",
+        "https://lh3.googleusercontent.com/qa-cover-1=w100-h100-l90-rj",
+        "https://is1-ssl.mzstatic.com/image/thumb/qa/100x100bb.jpg",
+        "https://lh3.googleusercontent.com/qa-cover-3=w100-h100-l90-rj",
+        "https://lh3.googleusercontent.com/qa-cover-4=w100-h100-l90-rj"
+      ]
+    }
+  },
+  "perf": {
+    "cold": {
+      "wallMs": 1036,
+      "realTV": true,
+      "domInteractive": 202,
+      "domContentLoaded": 202,
+      "loadEventEnd": 206,
+      "fcp": 260,
+      "viewInnerHtmlWrites": 5,
+      "hasOpusGlobal": false,
+      "opusActiveOnStart": false,
+      "domNodes": 883,
+      "heapUsedMB": 2.61,
+      "heapTotalMB": 4.06,
+      "homeSections": 4,
+      "homeCards": 16
+    },
+    "stress": {
+      "frameStats": {
+        "frames": 45,
+        "avgMs": 16.33,
+        "maxMs": 16.8,
+        "droppedOver25ms": 0
+      },
+      "leftoverCanvasesDuring": 2,
+      "leftoverCanvasesAfter": 1,
+      "heapBeforeMB": 3.44,
+      "heapAfterMB": 3.05,
+      "heapDeltaMB": -0.39,
+      "nodesBefore": 2326,
+      "nodesAfter": 2338,
+      "listenersBefore": 176,
+      "listenersAfter": 174
+    }
+  },
+  "errors": [],
+  "consoleErrors": [],
+  "shots": [
+    "../screenshots/final_tv_01_home.png",
+    "../screenshots/final_tv_02_search.png",
+    "../screenshots/final_tv_03_now_playing.png",
+    "../screenshots/final_tv_04_lyrics.png",
+    "../screenshots/final_tv_05_miniplayer.png",
+    "../screenshots/final_tv_06_queue.png",
+    "../screenshots/final_tv_07_wrapped.png"
+  ]
+}
