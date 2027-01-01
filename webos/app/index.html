@@ -774,18 +774,28 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
 #setup p{margin:1em 0;color:#d3d4dd}#setup #providers{clear:both;padding-top:1rem}
 </style><script src="qrcode.js"></script><script src="music.js"></script><style>
 /* The transport belongs to the app shell, outside the routed view. */
-#dock{flex:none;margin:0 3vw 2.1vh;padding:1.25vh 1.5vw 1.55vh 1vw;display:flex;align-items:center;position:relative;background:#19191ff5;color:#fff;border-radius:1.05rem;box-shadow:0 .4rem 1.5rem #0003;overflow:hidden}
-#dock button{color:inherit;border-radius:.7rem;padding:.4rem .68rem;margin:0 .14rem;min-height:3rem}
-#dock button:hover,#dock button:focus{background:white;color:#111;outline:none}
-#dock #dock-open{display:flex;align-items:center;min-width:0;text-align:left;flex:1;margin-right:2vw}
-#dock img{height:7vh;width:7vh;object-fit:cover;border-radius:.42rem;margin-right:1rem}
+#dock{flex:none;margin:0 4vw 2.6vh;padding:1vh 1.6vw 1vh 1vw;display:flex;align-items:center;position:relative;color:white;
+ background:linear-gradient(170deg,#ffffff20,transparent 54%,#ffffff0a),radial-gradient(ellipse at 10% 90%,rgba(var(--tint,194,104,93),.33),transparent 68%),rgba(22,20,31,.94);
+ border:1px solid #ffffff47;border-radius:5.6vh;box-shadow:inset 0 1px 1px #ffffff26,0 .35rem 1rem #0003}
+#dock button{color:inherit;transition:transform .17s ease,background-color .17s ease}
+#dock #dock-open{display:flex;align-items:center;min-width:0;text-align:left;flex:1;padding:.75vh .7vw;border-radius:2vh}
+#dock img{height:9vh;width:9vh;object-fit:cover;border-radius:1.1vh;margin-right:1.3vw;flex:none}
 #dock strong,#dock small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dock strong{font-size:1.04rem}#dock small{opacity:.7;font-size:.85rem;margin-top:.16rem}
-#dock .clock{font-size:.87rem;font-variant-numeric:tabular-nums;margin-right:1.5vw;white-space:nowrap;color:#ddd}
-#dock .seek-fill{position:absolute;bottom:0;left:0;height:.32vh;background:#ff5274}
-#dock .ib{width:3rem;height:3rem}#dock .i{width:1.4rem;height:1.4rem}
+#dock strong{font-size:1.18rem;line-height:1.22}#dock small{opacity:.78;font-size:.91rem;margin-top:.23rem}
 #dock .dock-text{min-width:0}
-#dock-open:after{content:'⌃';font-size:1.5rem;margin-left:1.2rem}
+#dock .clock{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;flex:none;width:22vw;font-size:.84rem;font-variant-numeric:tabular-nums;margin:0 5vw 0 2vw;color:#fff}
+#dock .seek{width:100%;height:1.65rem;--fill:white;--groove:#ffffff42;--th:.29rem;--th-on:.43rem}
+#dock .seek input{top:0;left:0;z-index:2;cursor:pointer}
+#dock .seek .seek-fill{background:linear-gradient(90deg,rgb(var(--tint,255,192,163)),#fff);transform:translateY(-50%) scaleX(0)}
+#dock .seek-lens:after{width:.76rem;height:.76rem}
+#dock .seek:focus-within .seek-lens:after,#dock .seek:hover .seek-lens:after{width:1.22rem;height:.94rem;box-shadow:0 0 0 .2rem #ffffff40}
+#dock .ib{flex:none;width:4.1vw;height:4.1vw;margin:0 .86vw;border-radius:50%}
+#dock .i{width:2.22vw;height:2.22vw}
+#dock [data-act="toggle"]{background:#fff;color:#181724}
+#dock button:focus,html:not(.nomouse) #dock button:hover{outline:none;box-shadow:0 0 0 .14rem #ffffffce;background:#ffffff21;color:white}
+#dock .ib:focus{transform:scale(1.09)}
+#dock [data-act="toggle"]:focus,html:not(.nomouse) #dock [data-act="toggle"]:hover{background:white;color:#181724;box-shadow:0 0 0 .14rem #23212b,0 0 0 .29rem white}
+@media(prefers-reduced-motion:reduce){#dock button{transition:none}}
 #np:not(.lymode) .np-body{padding:5vh 7vw 15vh;grid-template-columns:45% 1fr;gap:5vw}
 #np:not(.lymode) .np-art{width:35vw;height:35vw;max-height:65vh;max-width:65vh}
 #np:not(.lymode) .np-side{max-width:38vw}
@@ -837,7 +847,7 @@ html.realtv #np.open{transition:transform .26s ease-out}
 #np .seek:focus-within .seek-lens:after,#np .seek:hover .seek-lens:after{width:1.85rem;height:1.18rem;box-shadow:inset 0 1px 2px #fff,0 0 0 .19rem #ffffff36,0 2px 7px #0006}
 #np .seek:active .seek-lens:after{width:2.15rem;height:1.35rem}
 #np .seek:active .seek-lens,body:not(.is-playing) .seek-lens{transition:none}
-#dock .seek-fill{height:.36vh;background:linear-gradient(90deg,#ff5377,#ffabb9)}
+
 @media(prefers-reduced-motion:reduce){.seek-lens,.seek-lens:after{transition:none}}
 </style></head>
 <body>
@@ -892,12 +902,13 @@ html.realtv #np.open{transition:transform .26s ease-out}
   </div>
 <footer id="dock" hidden aria-label="Current track">
 <button id="dock-open" data-act="np" aria-label="Return to Now Playing"><img class="js-art" alt="" hidden><span class="dock-text"><strong class="js-title"></strong><small class="js-sub"></small></span></button>
-<span class="clock"><span class="js-cur">0:00</span> / <span class="js-dur">0:00</span></span>
+<span class="clock"><span class="js-cur">0:00</span><span class="js-dur">0:00</span>
+<span class="seek"><i class="seek-fill"></i><i class="seek-lens" aria-hidden="true"></i><input class="js-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek current song"></span></span>
 <button class="ib" data-act="prev" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
 <button class="ib" data-act="toggle" aria-label="Play or pause"><svg class="i ic-play"><use href="#i-play"/></svg><svg class="i ic-pause"><use href="#i-pause"/></svg></button>
 <button class="ib" data-act="next" aria-label="Next"><svg class="i"><use href="#i-next"/></svg></button>
 <button class="ib" data-act="queue" aria-label="Up next"><svg class="i"><use href="#i-queue"/></svg></button>
-<i class="seek-fill"></i></footer>
+</footer>
 </div>
 
 <!-- Up next -->
@@ -1766,7 +1777,7 @@ function setSeek(frac){
  });
  fills.forEach(f=>{
   f.style.transitionDuration=immediate?'0s':'';
-  f.style.transform=(f.parentNode.id==='dock'?'':'translateY(-50%) ')+'scaleX('+frac+')';
+  f.style.transform='translateY(-50%) scaleX('+frac+')';
  })
 }
 function markCurrent() {
@@ -2249,12 +2260,16 @@ function softBackdrop(url) {
 })();
 /* The Now Playing keys take a pale tint from the cover. The image is read through a second, CORS-enabled request;
    when the server does not allow that, the neutral grey tint stays. */
+let accentGeneration=0;
 function npAccent(url) {
+  const generation=++accentGeneration;
+  const dock=$('#dock');dock.style.removeProperty('--tint');
   const root = document.querySelector('.np'); if (!root) return;
   const reset = () => { root.style.removeProperty('--kk-rgb'); root.style.removeProperty('--kk-ink'); root.style.removeProperty('--kk-hi1'); root.style.removeProperty('--kk-hi2'); };
   reset(); if (!url) return;
   const img = new Image(); img.crossOrigin = 'anonymous';
   img.onload = () => {
+    if(generation!==accentGeneration)return;
     try {
       const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(img, 0, 0, 8, 8);
       const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gr = 0, b = 0;
@@ -2267,6 +2282,7 @@ function npAccent(url) {
       const hsl = (L, S) => { const a = S * Math.min(L, 1 - L), f = n => { const k = (n + h / 30) % 12; return L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)].map(v => Math.round(v * 255)); };
       const base = hsl(0.80, sat), mixw = (m) => base.map(v => Math.round(v + (255 - v) * m)).join(',');
       root.style.setProperty('--kk-rgb', base.join(','));
+      dock.style.setProperty('--tint',base.join(','));
       root.style.setProperty('--kk-hi1', mixw(0.25)); root.style.setProperty('--kk-hi2', mixw(0.35));
       root.style.setProperty('--kk-ink', 'rgb(' + hsl(0.15, Math.min(sat, 0.5)).join(',') + ')');
     } catch (e) {}
@@ -3139,6 +3155,8 @@ function spatial(dir) {
   }
   if(layer===document.body&&from.closest('#dock')){
     const buttons=$$('#dock button');
+    if(from.matches('.js-seek')){if(dir==='up')go($('#dock-open'));else if(dir==='down')go($('#dock [data-act="toggle"]'));return}
+    if(dir==='down'){go($('#dock .js-seek'));return}
     if(dir==='up'){if(lastEl&&view.contains(lastEl))go(lastEl);else focusTabs()}
     else if(dir==='left'||dir==='right')go(buttons[(buttons.indexOf(from)+(dir==='left'?-1:1)+buttons.length)%buttons.length]);
     return;

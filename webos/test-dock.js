@@ -19,3 +19,8 @@ for(const act of ['np','prev','toggle','next','queue'])assert(dock.includes('dat
 for(const sync of ['js-art','js-title','js-sub','js-cur','js-dur','seek-fill'])assert(dock.includes(sync));
 assert.equal(h.split('<script>')[0].match(/<audio\b/g).length,1);
 console.log('PASS dock markup, one audio element, preserved time/queue on playing and paused re-entry, no reload in flight, failed/ended retry and new track')
+assert.equal((dock.match(/class="js-seek"/g)||[]).length,1);
+assert(dock.indexOf('js-title')<dock.indexOf('js-seek')&&dock.indexOf('js-seek')<dock.indexOf('data-act="prev"'));
+assert.equal((h.split('<script>')[0].match(/class="js-seek"/g)||[]).length,2);
+assert(h.includes('if(generation!==accentGeneration)return;'));
+console.log('PASS floating dock layout order, dual sliders, artwork race guard')

@@ -3,7 +3,7 @@ const h=fs.readFileSync('app/index.html','utf8');
 let frames=[],writes=0;
 const clock={hasAttribute:()=>false,set textContent(x){writes++;this.v=x},get textContent(){return this.v}};
 const fills=['dock','seek'].map(id=>({parentNode:{id},style:{}})),slider={value:0};
-const lens={style:{}};const elements={'.seek-lens':[lens],'.js-cur':[clock],'.js-dur':[{}],'.js-seek':[slider],'.seek-fill':fills};
+const lens={style:{}},dockLens={style:{}},dockSlider={value:0};const elements={'.seek-lens':[lens,dockLens],'.js-cur':[clock],'.js-dur':[{}],'.js-seek':[slider,dockSlider],'.seek-fill':fills};
 const c={document:{hidden:false},audio:{currentTime:20},$$:k=>elements[k],fmt:Math.floor,cur:()=>({}),dur:()=>100,dctLoading:false,dragging:false,syncLyrics:()=>{},requestAnimationFrame:fn=>frames.push(fn)};
 vm.runInNewContext(h.slice(h.indexOf('const clocks='),h.indexOf('function markCurrent()')),c);
 for(let i=0;i<50;i++)c.scheduleProgress();
@@ -20,3 +20,4 @@ Object.assign(c,{lyData:{synced:true,offset:0,lines:rows.map((_,i)=>({t:i*5}))},
 vm.runInNewContext(h.slice(h.indexOf('function syncLyrics('),h.indexOf('/* Slide the player')),c);
 for(const time of [0,6,16,1]){c.audio.currentTime=time;c.syncLyrics(time===0);assert.deepEqual(rows.map(r=>r.classList.on),rows.map((_,i)=>i===Math.floor(time/5)))}
 console.log('PASS coalesced events, clock writes, dock sync, seek, hidden screen, lyric jumps')
+assert.equal(dockLens.style.transform,lens.style.transform);assert.equal(dockSlider.value,slider.value);
