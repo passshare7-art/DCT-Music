@@ -1,1 +1,1 @@
-Accounts & Sync adds YouTube QR approval, encrypted sign-in on supported TVs, playlist refresh, Liked music and Disconnect. Requires a Google TV OAuth client.
+Avoid polling gamepads during startup. Show actionable feedback when Play is rejected. Remote Play respects pending loads and retries the selected track.

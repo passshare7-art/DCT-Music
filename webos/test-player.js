@@ -13,5 +13,11 @@ vm.runInNewContext(html.slice(html.indexOf('let playedSource='),html.indexOf('fu
 (async()=>{await context.loadAt(0,true,true);assert(open&&played);assert.equal(track.album,'Example');assert.equal(track.duration,200);
  let checks=0;context.setTimeout=noop;context.DCT.verify=async()=>{checks++;return ""};await context.loadAt(0);assert.equal(checks,0);context.playbackStarted();context.playbackStarted();assert.equal(checks,1);assert.match(status.textContent,/Buffer/);
 open=false;await context.loadAt(0);assert(!open);
+context.audio.paused=true;
+context.audio.play=()=>Promise.reject(Object.assign(Error('blocked'),{name:'NotAllowedError'}));
+await context.loadAt(0);await Promise.resolve();assert.match(status.textContent,/Press Play to start/);
+context.audio.play=()=>Promise.reject(Error('unsupported'));
+await context.loadAt(0);await Promise.resolve();assert.match(status.textContent,/Press Play to retry/);
+assert(!html.includes('some.call(navigator.getGamepads()'));
 context.DCT.resolve=async()=>{throw Error('Offline')};await context.loadAt(0,true,true);assert(!played);assert.match(status.textContent,/Play to retry/);
 console.log('PASS artwork URL sizing, signed URLs, auto-open, metadata, background track change and retry')})()

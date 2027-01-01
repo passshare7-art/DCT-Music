@@ -1,4 +1,4 @@
-# DCT Music for LG webOS · 0.1.15 experimental
+# DCT Music for LG webOS · 0.1.16 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
@@ -48,3 +48,6 @@ The app requests youtube.readonly. It refreshes your own playlist list on startu
 When supported, credentials are stored locally using AES-GCM with a non-exportable key in the same app's IndexedDB. This is not a hardware keystore and cannot protect against a compromised app or rooted system. Without suitable storage the TV reports Session only. Private playlists stay in memory. A paired phone can see the active title and queue. Disconnect removes the local grant and attempts Google revocation. If needed, remove authorization at https://myaccount.google.com/connections. Expired or revoked grants require reconnecting.
 
 Node test-account.js simulates Google and IndexedDB using real Web Crypto. browser-account.js is an optional Chromium/Playwright integration check with fixture credentials.
+
+### 0.1.16
+Deferred initial gamepad polling to the connection event after a crash on local Qt WebEngine 5.15.2. Play rejection now shows a retry instruction. Remote Play respects pending requests. A local Chromium 83 run with TV mode, an injected silent FLAC source and synthetic input covered play, pause, seek, Back, dock reopen and Next. LG hardware, LAN sources, real pointer, audio quality and service installation remain unverified.
