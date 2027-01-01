@@ -23,6 +23,7 @@ global.fetch=async(url,opt)=>{
  await assert.rejects(a.install('http://fixture.invalid'));
  const rows=(await a.api('search3',{query:'First'})).searchResult3.song;
  assert.equal(rows.length,2);assert.equal(await a.resolve(rows[0]),audio);
+ const before=calls.length;a.preload(rows[0]);assert.equal(await a.resolve(rows[0]),audio);assert.equal(calls.length,before+1);
  assert(calls.some(x=>x.includes('/profile/stream/123?opt=1&quality=hi_res')));
  assert.equal(await a.verify(audio),'FLAC · 16 bit · 44.1 kHz');
  drm=true;await assert.rejects(a.resolve(rows[1]));

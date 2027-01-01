@@ -211,7 +211,24 @@ function savePick(original,track){
  put('picks',rows.slice(0,150));return true
  }catch(e){return false}
 }
+let warm;
+function config(){return tier()+'|'+addons.filter(a=>a.on).map(a=>a.key).join(',')}
+function preload(t){
+ if(!t||t.radio||!t.title||!addons.some(a=>a.on))return;
+ const job={t,config:config(),until:Date.now()+35000};warm=job;
+ job.ready=lookupStream(t,x=>job.hit=x).catch(()=>null)
+}
 async function resolve(t,onMatch,stage,skip=[]){
+ const job=warm;warm=null;
+ if(job&&job.t===t&&!skip.length&&job.until>Date.now()&&job.config===config()){
+  const u=await job.ready;
+  if(u&&job.hit&&job.config===config()){
+   if(stage)stage('stream');if(onMatch)onMatch(job.hit);return u
+  }
+ }
+ return lookupStream(t,onMatch,stage,skip)
+}
+async function lookupStream(t,onMatch,stage,skip=[]){
  let issue='Install a compatible add-on in Settings';
  const pick=get('picks').find(r=>r.from===t.id);
  const enabled=addons.filter(x=>x.on&&!skip.includes(x.key));
@@ -351,5 +368,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {preload,savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

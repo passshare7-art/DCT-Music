@@ -979,7 +979,7 @@ button,a[href],.trk,.qi,.seek input{cursor:pointer}
   </form>
 </div>
 
-<div id="setup" hidden><div id="qr"></div><h1>Music sources</h1><button id="pair">Pair phone</button><button id="dismiss">Done</button>
+<div id="setup" hidden><div id="qr"></div><h1>Music sources</h1><button id="pair">Pair phone</button><button id="remote">Phone remote</button><button id="dismiss">Done</button>
 <p id="report"></p><input type="password" autocomplete="off" id="link" placeholder="HTTPS manifest or YouTube playlist URL"><button id="apply">Install / import</button><div id="providers"></div><p>YouTube · session only · requires Google TV OAuth credentials</p><input id="cid" placeholder="TV client ID" autocomplete="off"><input id="cs" type="password" autocomplete="off" placeholder="TV client secret"><button id="connect">Connect</button><button id="disconnect">Disconnect</button></div>
 <!-- Quit -->
 <div id="quit" class="overlay modal quit" hidden>
@@ -1652,6 +1652,10 @@ async function loadAt(i, autoplay = true, openPlayer=false,skip=[]) {
 
   playedSource='';tried=skip;sleepStopped=false;autoEpoch++;
   const ticket=++dctSeq;
+  if(typeof resumeAt!=='undefined'){
+   if(s!==resumeSong)resumeAt=null;
+   resumeTicket=resumeAt!==null?ticket:0
+  }
   const timing=startup={ticket,track:s,start:Date.now()};
   dctLoading=true;dctFailed=false;s.dctQuality='';$('#choose-track').hidden=true;
   $('#np-status').textContent='Finding audio…';
@@ -1692,7 +1696,7 @@ function prev() {
 }
 function toggle() {
   if (!cur()||dctLoading) return;
-  if(dctFailed){loadAt(P.i);return}
+  if(dctFailed||resumeAt!==null){loadAt(P.i);return}
   if (audio.paused) { sleepStopped=false;const p = audio.play(); if (p && p.catch) p.catch(() => {}); } else audio.pause();
 }
 function toggleShuffle() {
@@ -1854,7 +1858,7 @@ audio.volume = Math.max(0, Math.min(1, store.get('cadence.vol', 80) / 100));
 
 if ('mediaSession' in navigator) {
   const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
-  h('play', () => { audio.play().catch(() => {}); }); h('pause', () => audio.pause());
+  h('play', () => { if(resumeAt!==null)toggle();else audio.play().catch(() => {}); }); h('pause', () => audio.pause());
   h('previoustrack', prev); h('nexttrack', () => next(false));
   h('seekto', d => { if (d && d.seekTime != null) audio.currentTime = d.seekTime; });
 }
@@ -3555,7 +3559,7 @@ function onKeyDown(e) {
   if (e.key === 'MediaTrackPrevious') { prev(); e.preventDefault(); return; }
   if ((k === 427 || k === 814 || (REAL_TV && k === 33) || e.key === 'ChannelUp') && !typing(a)) { next(false); e.preventDefault(); return; }   // the remote's CH+ / CH- act as next / previous
   if ((k === 428 || k === 813 || (REAL_TV && k === 34) || e.key === 'ChannelDown') && !typing(a)) { prev(); e.preventDefault(); return; }
-  if (k === 415) { audio.play().catch(() => {}); e.preventDefault(); return; }
+  if (k === 415) { if(resumeAt!==null)toggle();else audio.play().catch(() => {}); e.preventDefault(); return; }
   if (k === 19) { audio.pause(); e.preventDefault(); return; }
   if (k === 413) { audio.pause(); audio.currentTime = 0; e.preventDefault(); return; }
   if (k === 417) { next(false); e.preventDefault(); return; }
@@ -3687,9 +3691,109 @@ window.addEventListener('keyup', e => {
 
 let dctSeq=0, pairTimer, generation=0;
 const box=$('#setup'), report=s=>$('#report').textContent=s;
+let phone=null,phoneTimer,results=[],message='',searchNo=0;
+const itemKeys=new WeakMap();let serial=0;
+function phoneRow(t){
+ if(!itemKeys.has(t))itemKeys.set(t,String(++serial));
+ return {key:itemKeys.get(t),label:[t.title,t.artist].filter(Boolean).join(' · ').slice(0,160)}
+}
+function phoneState(){
+ const t=cur()||{};
+ return {title:t.title,artist:t.artist,paused:audio.paused,pos:dur()?Math.round(audio.currentTime*1000/dur()):0,
+ queue:P.queue.slice(P.i+1,P.i+21).map(phoneRow),hits:results.map(phoneRow),msg:message}
+}
+function disconnectPhone(){
+ const old=phone;phone=null;clearInterval(phoneTimer);searchNo++;results=[];message='';
+ $('#remote').textContent='Phone remote';
+ if(old){$('#qr').textContent='';DCT.call('close',{key:old.key}).catch(()=>{})}
+}
+function phoneCommand({cmd,arg}){
+ if(cmd==='stop'){disconnectPhone();report('Remote disconnected');return}
+ if(cmd==='search'){
+  const n=++searchNo;message='Searching…';results=[];
+  api('search3',{query:arg.trim(),songCount:12}).then(r=>{
+   if(n!==searchNo)return;results=r.searchResult3.song.slice(0,12);message=results.length?'':'No results'
+  }).catch(()=>{if(n===searchNo)message='Search unavailable'});return
+ }
+ if(cmd==='play'&&!arg)return toggle();
+ if(cmd==='prev'&&cur())return prev();
+ if(cmd==='next'&&cur())return next(false);
+ if(cmd==='seek'&&resumeAt===null&&!dctLoading&&dur()&&Number.isFinite(+arg)&&+arg>=0&&+arg<=1000){audio.currentTime=dur()*Number(arg)/1000;return}
+ const i=P.queue.findIndex((x,j)=>j>P.i&&itemKeys.get(x)===arg);
+ if(i>=0){
+  if(cmd==='play')loadAt(i);
+  if(cmd==='remove'){
+   const t=P.queue.splice(i,1)[0];if(P.orig){const k=P.orig.lastIndexOf(t);if(k>=0)P.orig.splice(k,1)}
+   renderQueue();saveSession()
+  }
+  return
+ }
+ const t=results.find(x=>itemKeys.get(x)===arg);
+ if(t&&cmd==='play')playList([t],0);
+ if(t&&cmd==='add')addToQueue(Object.assign({},t))
+}
+$('#remote').onclick=async()=>{
+ if(phone){disconnectPhone();report('Remote disconnected');return}
+ stopPair();const g=generation;
+ try{
+ const p=await DCT.call('pair',{remote:true});if(g!==generation)return;
+ phone=p;const qr=qrcode(0,'M');qr.addData(p.url);qr.make();$('#qr').innerHTML=qr.createImgTag(6,24);
+ $('#remote').textContent='Disconnect remote';report('Scan within 3 minutes on trusted Wi-Fi. Unencrypted HTTP · 2 hour session.');
+ let busy=false,paired=false;
+ phoneTimer=setInterval(async()=>{
+  if(busy||phone!==p)return;busy=true;
+  try{
+   const r=await DCT.call('poll',{key:p.key,state:phoneState()});
+   if(phone!==p)return;if(!r)throw Error();
+   if(r.connected&&!paired){paired=true;$('#qr').textContent='';report('Phone connected · Select Done to browse')}
+   for(const cmd of r.commands){if(phone!==p)break;phoneCommand(cmd)}
+  }catch(e){if(phone===p){disconnectPhone();report('Remote ended. Scan again.')}}
+  finally{busy=false}
+ },650)
+ }catch(e){disconnectPhone();report('Remote unavailable. Check your network.')}
+};
+let resumeSong=null,resumeAt=null,resumeTicket=0,lastSave=0,warmTicket=-1;
+function snapshot(t){
+ if(!t||t.radio||!t.id||/^private:|https?:/i.test(t.id))return null;
+ const row={};for(const k of ['id','title','artist','album','duration','source','raw'])
+ if(['number','string'].includes(typeof t[k])&&!/https?:/i.test(String(t[k])))row[k]=t[k];
+ if(typeof t.coverArt==='string'&&/^https:\/\//.test(t.coverArt)&&!/[?#]/.test(t.coverArt)&&/\.(googleusercontent\.com|ytimg\.com|mzstatic\.com)$/.test(new URL(t.coverArt).hostname))row.coverArt=t.coverArt;
+ return row.title?row:null
+}
+function saveSession(){
+ if(dctLoading||dctFailed||resumeAt!==null||resumeTicket)return;
+ if(!snapshot(cur()))return store.del('dct.continue');
+ const before=P.queue.slice(Math.max(0,P.i-50),P.i).map(snapshot).filter(Boolean);
+ const queue=before.concat(P.queue.slice(P.i,P.i+150).map(snapshot).filter(Boolean));
+ store.set('dct.continue',{queue,i:before.length,time:audio.ended?0:Math.floor(audio.currentTime||0)});
+ lastSave=Date.now()
+}
+function restoreSession(){
+ const v=store.get('dct.continue');
+ if(!v||!Array.isArray(v.queue)||!v.queue[v.i])return;
+ P.queue=v.queue.map(t=>DCT.remember(t));P.i=v.i;resumeSong=cur();resumeAt=Math.max(0,Number(v.time)||0);
+ $('#np-status').textContent='Continue listening · '+fmt(resumeAt)
+}
+audio.addEventListener('loadedmetadata',()=>{
+ if(!resumeTicket||resumeTicket!==dctSeq)return;
+ resumeTicket=0;const t=resumeAt;resumeAt=null;
+ if(t>0&&(!dur()||t<dur()-1))try{audio.currentTime=t}catch(e){}
+});
+audio.addEventListener('timeupdate',()=>{
+ if(audio.paused||dctLoading||dctFailed)return;
+ if(Date.now()-lastSave>12000)saveSession();
+ const left=dur()-audio.currentTime;
+ if(left>1&&left<25&&warmTicket!==dctSeq&&P.repeat!=='one'&&P.queue[P.i+1]){
+  warmTicket=dctSeq;DCT.preload(P.queue[P.i+1])
+ }
+});
+audio.addEventListener('pause',saveSession);
+window.addEventListener('pagehide',()=>{saveSession();disconnectPhone()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSession()});
+
 function stopPair(){
  generation++;clearInterval(pairTimer);
- if($('#qr').childNodes.length)DCT.call('close').catch(()=>{});
+ if(!phone&&$('#qr').childNodes.length)DCT.call('close').catch(()=>{});
  $('#qr').textContent='';
 }
 function hideSetup(){stopPair();box.hidden=true;$('#link').value='';$('#cs').value='';$('#manage').focus()}
@@ -3721,6 +3825,7 @@ $('#apply').onclick=async()=>{
  catch(e){report(/^(HTTP |Use |Unrecognized|Already |Service |No public|Playlist )/.test(e.message)?e.message:'Cannot open link. Check HTTPS, manifest format and network.')}
 };
 $('#pair').onclick=async()=>{
+ disconnectPhone();
  stopPair();const g=generation;
  report('Starting local pairing…');
  try{
@@ -3748,7 +3853,7 @@ DCT.get('stars').forEach(t=>stars.add(t.id));
 
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
-  syncModes(); paintMeta(); loadRadios();
+  restoreSession();syncModes(); paintMeta(); loadRadios();
   route();
   if (TV) setTimeout(() => { const f = $('#nav a.on') || $('#nav a'); if (f) f.focus(); }, 60);
 }

@@ -1,4 +1,4 @@
-# DCT Music for LG webOS · 0.1.11 experimental
+# DCT Music for LG webOS · 0.1.12 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
@@ -24,3 +24,8 @@ Then run node test.js (Node 20+). test.py is an optional Playwright smoke test, 
 
 ### 0.1.11
 Use + for Play next or Add to end. Select a future queue item to play, move or remove it. Up next → Options offers a 15/30/45/60 minute pause timer and opt-in Smart Autoplay. The latter searches the current artist and adds up to five distinct titles when repeat is off. Results depend on provider coverage. The timer runs in the current app session. Choose recording stores up to 150 ID mappings locally, with fresh source lookup on replay. Source errors can fall back to enabled alternatives. Test with the LG remote before relying on device-specific playback.
+
+### 0.1.12
+Settings → Add-ons & QR → Phone remote starts a separate LAN session. Scan within three minutes. Choose Done after connecting. Search and control playback, append songs, jump to or remove items among the next 20 tracks. Use Disconnect to stop. The app must stay running. Use only on trusted Wi-Fi as local HTTP carries unencrypted track information and controls. Session limit is two hours.
+
+Continue Listening restores a paused mini-player with up to 50 earlier tracks plus the current and next 149 eligible entries. Position saves periodically and on pause. Private YouTube entries and radio are excluded. Stream URLs are resolved again. Seeking depends on the stream. In the last 25 seconds, the next track's stream link is prepared in memory. This does not download a second audio file or guarantee gapless playback.
