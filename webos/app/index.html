@@ -810,6 +810,35 @@ html.realtv #np .np-art{transition:transform .28s ease-out;box-shadow:0 12px 32p
 html.realtv #np{transition:transform .26s ease-out,visibility 0s .26s}
 html.realtv #np.open{transition:transform .26s ease-out}
 @media(prefers-reduced-motion:reduce){#np .seek-fill,#dock .seek-fill,html.realtv #np,html.realtv #np.open{transition:none}}
+</style><style>
+/* Static reflections keep the moving parts to two transforms. */
+#np:not(.lymode) .np-bar{
+ left:12vw;right:12vw;bottom:5.6vh;height:7.5vh;box-sizing:border-box;
+ padding:0 1.65vw;gap:1.5vw;border-radius:5vh;
+ color:#fff;font-size:.92rem;font-weight:550;
+ background:linear-gradient(175deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 60%,rgba(255,255,255,.08)),rgba(12,13,19,.32);
+ border:1px solid rgba(255,255,255,.22);
+ box-shadow:inset 0 1px 1px #ffffff30,inset 0 -1px 1px #ffffff12,0 .5rem 1.5rem #0002;
+ transition:border-color .18s ease
+}
+#np:not(.lymode) .np-bar:focus-within{border-color:#ffffffaa}
+#np .np-bar .js-cur,#np .np-bar .js-dur{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
+#np .np-bar .js-dur{opacity:.8}
+#np .np-bar .seek{height:2.6rem;--th:.31rem;--th-on:.47rem;--groove:#ffffff38}
+#np .np-bar .seek:before{box-shadow:inset 0 1px 2px #0003,0 1px #ffffff24}
+#np .np-bar .seek-fill{background:linear-gradient(90deg,rgba(var(--kk-hi2,207,220,255),.95),#fff 96%);box-shadow:inset 0 1px #ffffffa6}
+#np .seek input{top:0;left:0;z-index:3;cursor:pointer}
+.seek-lens{position:absolute;top:50%;left:0;width:100%;height:0;pointer-events:none;transition:transform .24s linear}
+.seek-lens:after{content:'';position:absolute;top:0;left:0;width:.96rem;height:.96rem;box-sizing:border-box;border-radius:2rem;
+ transform:translate(-50%,-50%);border:1px solid #fffe;
+ background:linear-gradient(165deg,#fff,#ffffffe0 42%,#ffffff85 65%,#fff);
+ box-shadow:inset 0 1px 2px white,0 2px 6px #0006;
+ transition:width .2s ease,height .2s ease}
+#np .seek:focus-within .seek-lens:after,#np .seek:hover .seek-lens:after{width:1.85rem;height:1.18rem;box-shadow:inset 0 1px 2px #fff,0 0 0 .19rem #ffffff36,0 2px 7px #0006}
+#np .seek:active .seek-lens:after{width:2.15rem;height:1.35rem}
+#np .seek:active .seek-lens,body:not(.is-playing) .seek-lens{transition:none}
+#dock .seek-fill{height:.36vh;background:linear-gradient(90deg,#ff5377,#ffabb9)}
+@media(prefers-reduced-motion:reduce){.seek-lens,.seek-lens:after{transition:none}}
 </style></head>
 <body>
 
@@ -894,7 +923,7 @@ html.realtv #np.open{transition:transform .26s ease-out}
         <div class="q-list" id="np-q-list"></div>
       </div>
       <div class="np-ly" id="np-ly" aria-label="Lyrics"><div class="ly-list" id="ly-list"></div></div>
-      <div class="np-bar"><span class="js-cur">0:00</span><span class="seek"><i class="seek-fill"></i><input class="js-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"></span><span class="js-dur">0:00</span></div>
+      <div class="np-bar"><span class="js-cur">0:00</span><span class="seek"><i class="seek-fill"></i><i class="seek-lens" aria-hidden="true"></i><input class="js-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"></span><span class="js-dur">0:00</span></div>
       <div class="np-ctl">
         <button class="ib sm kk" data-act="shuffle" aria-label="Shuffle"><svg class="i"><use href="#i-shuffle"/></svg></button>
         <button class="ib" data-act="prev" aria-label="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
@@ -1704,7 +1733,7 @@ function paintMeta() {
 }
 let dragging = false, dragT = 0;
 function dur() { return isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (cur() ? cur().duration || 0 : 0); }
-const clocks=$$('.js-cur'),totals=$$('.js-dur'),sliders=$$('.js-seek'),fills=$$('.seek-fill');
+const clocks=$$('.js-cur'),totals=$$('.js-dur'),sliders=$$('.js-seek'),fills=$$('.seek-fill'),lenses=$$('.seek-lens');
 let lastFraction=-1,progressFrame=null;
 function scheduleProgress(){
  if(document.hidden||progressFrame!==null)return;
@@ -1731,6 +1760,10 @@ function setSeek(frac){
  lastFraction=frac;
  const value=Math.round(frac*1000);
  sliders.forEach(r=>{if(+r.value!==value)r.value=value});
+ lenses.forEach(lens=>{
+  lens.style.transitionDuration=immediate?'0s':'';
+  lens.style.transform='translateX('+(frac*100)+'%)';
+ });
  fills.forEach(f=>{
   f.style.transitionDuration=immediate?'0s':'';
   f.style.transform=(f.parentNode.id==='dock'?'':'translateY(-50%) ')+'scaleX('+frac+')';
