@@ -1,18 +1,18 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-out="$PWD/DCT-Music-webOS-0.1.18.ipk"
+out="$PWD/DCT-Music-webOS-0.1.19.ipk"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 base=$tmp/data/usr/palm
 mkdir -p "$base"/{applications,services,packages/com.dct.music} "$tmp/control"
 cp -r app "$base/applications/com.dct.music"
 cp -r svc "$base/services/com.dct.music.bridge"
-echo '{"id":"com.dct.music","version":"0.1.18","app":"com.dct.music","services":["com.dct.music.bridge"]}' > "$base/packages/com.dct.music/packageinfo.json"
+echo '{"id":"com.dct.music","version":"0.1.19","app":"com.dct.music","services":["com.dct.music.bridge"]}' > "$base/packages/com.dct.music/packageinfo.json"
 cd "$tmp"
 cat >control/control <<END
 Package: com.dct.music
-Version: 0.1.18
+Version: 0.1.19
 Section: misc
 Priority: optional
 Architecture: all
@@ -20,7 +20,7 @@ Installed-Size: $(du -sk data|cut -f1)
 Maintainer: DCT Music
 Description: DCT Music standalone webOS development build
 webOS-Package-Format-Version: 2
-webOS-Packager-Version: 0.1.18
+webOS-Packager-Version: 0.1.19
 END
 printf '2.0\n' >debian-binary
 for f in control data; do tar --format=gnu --sort=name --mtime=@0 --owner=0 --group=0 -C "$f" -czf "$f.tar.gz" .; done

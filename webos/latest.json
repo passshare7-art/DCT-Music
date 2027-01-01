@@ -1,6 +1,6 @@
 {
   "id": "com.dct.music",
-  "version": "0.1.18",
-  "sha256": "1bd098a5c0d5b165e94d42e09d725f3736fb4657b4a4afe3e4ecb2726e810ac0",
-  "notes": "Compact floating mini-player with artwork tint, a fine top-edge seek bar and circular remote focus. Select the title to reopen Now Playing."
+  "version": "0.1.19",
+  "sha256": "4220d062f93d4c29611f4c4ecedbde4ace2a8c8d1b9907b4a256fed6ea00cd7e",
+  "notes": "Separate song title, film credit and source quality. Improve matching for film suffixes and spacing variants. Reduce hidden progress updates and repeated queue storage writes."
 }

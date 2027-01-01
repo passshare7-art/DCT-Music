@@ -1,1 +1,1 @@
-Compact floating mini-player with artwork tint, a fine top-edge seek bar and circular remote focus. Select the title to reopen Now Playing.
+Separate song title, film credit and source quality. Improve matching for film suffixes and spacing variants. Reduce hidden progress updates and repeated queue storage writes.

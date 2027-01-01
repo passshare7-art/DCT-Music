@@ -857,6 +857,8 @@ html.realtv #np.open{transition:transform .26s ease-out}
 </style><style>
 button,a[href],.trk,.qi,.seek input{cursor:pointer}
 #np .seek input,#dock .seek input{height:100%;width:100%;z-index:4;pointer-events:auto;touch-action:none}
+#np .js-album{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+#np .js-album:empty,#np .js-quality:empty{display:none}
 #np-status{white-space:normal!important}
 #choose-track{margin-top:.45rem;font-size:.9rem;background:#ffffff28;color:#fff;padding:.58rem 1rem;border-radius:2rem}
 #choices{position:fixed;z-index:99998;left:0;top:0;width:100%;height:100%;background:#0b0b14ed;color:#fff;padding:7vh 13vw;overflow:auto}
@@ -949,7 +951,7 @@ body.has-dock .toast{bottom:16vh}
       <div class="np-meta">
         <div class="np-t js-title">Not playing</div>
         <div class="np-a js-sub"></div>
-        <div class="np-al js-album"></div><div class="np-al" role="status" id="np-status"></div><button id="choose-track" hidden>Choose recording</button>
+        <div class="np-al js-album"></div><div class="np-al js-quality"></div><div class="np-al" role="status" id="np-status"></div><button id="choose-track" hidden>Choose recording</button>
       </div>
       <div class="np-q" id="np-q" aria-label="Up next">
         <div class="q-head"><h2>Up next</h2><button class="btn-t" data-act="options">Options</button><button class="btn-t" data-act="queue-clear">Clear</button></div>
@@ -1759,7 +1761,7 @@ function playbackStarted(){
  const label=$('#np-status');
  label.textContent='Match '+secs(x.match-x.start)+' · Link '+secs(x.link-x.match)+' · Buffer '+secs(now-x.link);
  setTimeout(()=>{if(x.ticket===dctSeq&&!dctFailed)label.textContent=''},5000);
- DCT.verify(x.url,typeof dur==='function'?dur():0).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;$$('.js-album').forEach(el=>{el.textContent=[x.track.album,v].filter(Boolean).join(' · ')})}}).catch(()=>{});
+ DCT.verify(x.url,typeof dur==='function'?dur():0).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;updateText('.js-quality',v)}}).catch(()=>{});
 }
 
 async function loadAt(i, autoplay = true, openPlayer=false,skip=[]) {
@@ -1844,7 +1846,7 @@ function addToQueue(song) {
   noteSongs([song]);
   if (!P.queue.length) { playList([song], 0); return; }
   P.queue.push(song); if (P.orig) P.orig.push(song);
-  if(typeof saveSession==='function')saveSession();
+  invalidateWarm();if(typeof saveSession==='function')saveSession();
   renderQueue(); toast('Added to Up next');
 }
 
@@ -1854,13 +1856,18 @@ function setArt(el, url, original) {
   else { el.hidden = true; el.removeAttribute('src'); }
 }
 let lastVisual=null;
+function updateText(selector,text){
+ $$(selector).forEach(el=>{if(el.textContent!==text)el.textContent=text})
+}
 function paintMeta() {
   const s = cur();
   $('#dock').hidden=!s;
   document.body.classList.toggle('has-dock', !!s);
-  $$('.js-title').forEach(e => { e.textContent = s ? s.title : 'Not playing'; });
-  $$('.js-sub').forEach(e => { e.textContent = s ? s.artist||'' : ''; });
-  $$('.js-album').forEach(e => { e.textContent = s ? [s.album,s.dctQuality].filter(Boolean).join(' · ') : ''; });
+  const meta=DCT.display(s);
+  updateText('.js-title',meta.title);
+  updateText('.js-sub',s&&s.artist||'');
+  updateText('.js-album',meta.album);
+  updateText('.js-quality',s&&s.dctQuality||'');
   document.body.classList.toggle('is-radio', !!(s && s.radio));
   $$('.np-art .ph use, .js-art + .ph use').forEach(u => u.setAttribute('href', s && s.radio ? '#i-radio' : '#i-note'));
   const visual=s?(s.radio?'radio:'+s.title:s.coverArt||s.id):'';
@@ -1879,7 +1886,7 @@ function paintMeta() {
   if ('mediaSession' in navigator && s) {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: s.title, artist: s.artist || '', album: s.album || '',
+        title: meta.title, artist: s.artist || '', album: meta.album,
         artwork: s.coverArt ? [{ src: coverUrl(s.coverArt, 512), sizes: '512x512' }] : []
       });
     } catch (e) {}
@@ -1888,7 +1895,11 @@ function paintMeta() {
 let dragging = false, dragT = 0;
 function dur() { return isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (cur() ? cur().duration || 0 : 0); }
 const clocks=$$('.js-cur'),totals=$$('.js-dur'),sliders=$$('.js-seek'),fills=$$('.seek-fill'),lenses=$$('.seek-lens');
-let lastFraction=-1,progressFrame=null;
+let lastFraction=-1,progressFrame=null,activeProgress=null;
+const progressGroups=['dock','np'].map(id=>{
+ const inGroup=e=>e.closest&&e.closest('#'+id);
+ return {fills:fills.filter(inGroup),lenses:lenses.filter(inGroup),sliders:sliders.filter(inGroup)}
+});
 function scheduleProgress(){
  if(document.hidden||progressFrame!==null)return;
  progressFrame=requestAnimationFrame(()=>{progressFrame=null;paintProgress()});
@@ -1906,19 +1917,22 @@ function paintProgress(){
  }
  const end=live?'':fmt(d);
  totals.forEach(e=>{if(e.textContent!==end)e.textContent=end});
- if(!dctLoading)syncLyrics()
+ if(!dctLoading&&typeof npEl!=='undefined'&&npEl.classList.contains('lymode'))syncLyrics()
 }
 function setSeek(frac){
- if(frac===lastFraction)return;
- const immediate=dragging||Math.abs(frac-lastFraction)>.012||frac===0;
+ const index=typeof npEl==='undefined'?-1:npEl.classList.contains('open')?1:0;
+ const group=progressGroups[index]||{fills,lenses,sliders};
+ if(frac===lastFraction&&activeProgress===index)return;
+ const switched=activeProgress!==index;activeProgress=index;
+ const immediate=switched||dragging||Math.abs(frac-lastFraction)>.012||frac===0;
  lastFraction=frac;
  const value=Math.round(frac*1000);
- sliders.forEach(r=>{if(+r.value!==value)r.value=value});
- lenses.forEach(lens=>{
+ group.sliders.forEach(r=>{if(+r.value!==value)r.value=value});
+ group.lenses.forEach(lens=>{
   lens.style.transitionDuration=immediate?'0s':'';
   lens.style.transform='translateX('+(frac*100)+'%)';
  });
- fills.forEach(f=>{
+ group.fills.forEach(f=>{
   f.style.transitionDuration=immediate?'0s':'';
   f.style.transform='translateY(-50%) scaleX('+frac+')';
  })
@@ -2007,7 +2021,7 @@ function renderQueue() {
     return `
     <div class="qi${i === P.i ? ' cur' : ''}${i < P.i ? ' past' : ''}" data-qi="${i}" tabindex="0" role="button" aria-label="Play ${esc(s.title)}">
       <span class="qa">${cu ? `<img loading="lazy" alt="" src="${esc(cu)}" onerror="this.remove()">` : ''}<span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></span>
-      <span class="qt"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span>
+      <span class="qt"><b>${esc(DCT.display(s).title)}</b><small>${esc(s.artist)}</small></span>
     </div>`;
   }).join('');
   const c = $('.qi.cur', list);
@@ -2185,7 +2199,7 @@ function setLyrics(open) {
 function setNP(open, fromPop) {
   const np = $('#np'), was = np.classList.contains('open');
   if (open && !was) { rememberFocus('np'); pushOv('np'); }
-  np.classList.toggle('open', open); np.setAttribute('aria-hidden', String(!open));
+  np.classList.toggle('open', open); if(was!==open)paintProgress(); np.setAttribute('aria-hidden', String(!open));
   if (open) { const b = $('[data-act="toggle"]', np); if (b) b.focus(); }
   else if (was) { np.classList.remove('lymode'); $('#np-lyrics').classList.remove('on'); if (inNPQueue()) setQueue(false, true, fromPop); if (!fromPop) popOv('np'); restoreFocus('np'); }
 }
@@ -2238,7 +2252,7 @@ function songList(key, songs, o = {}) {
     const showArtist = o.artist || (o.artist !== false && s.artist && o.albumArtist && s.artist !== o.albumArtist);
     return `<div class="trk${o.album ? '' : ' noalbum'}${isCur ? ' cur' : ''}" data-list="${key}" data-i="${i + off}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="Play ${esc(s.title)}">
       <span class="lead${o.art ? ' art-on' : ''}">${o.art ? coverImg(s.coverArt || s.albumId, 100) : ''}<span class="num">${esc(o.numbers === false ? '' : (s.track || i + 1))}</span><svg class="pl i"><use href="#i-play"/></svg><span class="eq"><i></i><i></i><i></i></span></span>
-      <span class="tt"><b>${esc(s.title)}</b>${showArtist ? `<small>${esc(s.artist)}</small>` : ''}</span>
+      <span class="tt"><b>${esc(DCT.display(s).title)}</b>${showArtist ? `<small>${esc(s.artist)}</small>` : ''}</span>
       ${o.album ? `<span class="al">${esc(s.album)}</span>` : ''}
       <span class="du">${s.duration?fmt(s.duration):'—'}</span>
       <button class="ib heart${on ? ' on' : ''}" data-act="star" data-id="${esc(s.id)}" aria-label="Favorite"><svg class="i"><use href="#${on ? 'i-heart-f' : 'i-heart'}"/></svg></button>
@@ -4022,9 +4036,14 @@ function snapshot(t){
  if(typeof t.coverArt==='string'&&/^https:\/\//.test(t.coverArt)&&!/[?#]/.test(t.coverArt)){try{if(/\.(googleusercontent\.com|ytimg\.com|mzstatic\.com)$/.test(new URL(t.coverArt).hostname))row.coverArt=t.coverArt}catch(e){}}
  return row.title?row:null
 }
-function saveSession(){
+function saveSession(positionOnly=false){
  if(dctLoading||dctFailed||resumeAt!==null||resumeTicket)return;
+ if(positionOnly===true&&cur()&&cur().id===saveSession.lastId&&saveSession.lastTicket===dctSeq){
+  store.set('dct.position',{id:cur().id,time:Math.floor(audio.currentTime||0)});lastSave=Date.now();return
+ }
+ if(store.del)store.del('dct.position');
  if(!snapshot(cur()))return store.del('dct.continue');
+ saveSession.lastId=cur().id;saveSession.lastTicket=dctSeq;
  const before=P.queue.slice(Math.max(0,P.i-50),P.i).map(snapshot).filter(Boolean);
  const queue=before.concat(P.queue.slice(P.i,P.i+150).map(snapshot).filter(Boolean));
  store.set('dct.continue',{queue,i:before.length,time:audio.ended?0:Math.floor(audio.currentTime||0)});
@@ -4033,6 +4052,8 @@ function saveSession(){
 function restoreSession(){
  const v=store.get('dct.continue');
  if(!v||!Array.isArray(v.queue)||!v.queue[v.i])return;
+ const saved=store.get('dct.position');
+ if(saved&&saved.id===v.queue[v.i].id)v.time=saved.time;
  P.queue=v.queue.map(t=>DCT.remember(t));P.i=v.i;resumeSong=cur();resumeAt=Math.max(0,Number(v.time)||0);
  $('#np-status').textContent='Continue listening · '+fmt(resumeAt)
 }
@@ -4043,7 +4064,7 @@ listenAudio('loadedmetadata',()=>{
 });
 listenAudio('timeupdate',()=>{
  if(audio.paused||dctLoading||dctFailed)return;
- if(Date.now()-lastSave>12000)saveSession();
+ if(Date.now()-lastSave>12000)saveSession(true);
  const left=dur()-audio.currentTime;
  if(left>1&&left<25&&warmTicket!==dctSeq&&P.repeat!=='one'&&P.queue[P.i+1]){
   warmTicket=dctSeq;primeDeck(P.queue[P.i+1])

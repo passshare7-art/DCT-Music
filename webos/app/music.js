@@ -120,8 +120,23 @@ function seconds(v){
 const normalize=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[’‘'\u200b]/g,'').replace(/[.,:!()"“”\[\]–—|/_-]/g,' ').replace(/\s+/g,' ').trim();
 const credits=x=>String(x||'').replace(/\s*-\s*Topic$/i,'').split(/[,;&•]|\s+(?:and|feat\.?|ft\.?|x)\s+/i).map(normalize).filter(Boolean);
 const edition=/\b(remix|live|cover|slowed|reverb|nightcore|karaoke|acoustic|instrumental|reprise|unplugged|sped up|lo[ -]?fi|mashup|remaster(?:ed)?)\b/i;
+function splitFilm(raw){
+ const text=String(raw||'').trim();
+ const m=text.match(/^(.+?)\s*(?:[(\[]\s*from\s+|[-–—|]\s*from\s+)(.+)$/i);
+ if(!m||edition.test(m[2]))return {title:text,film:''};
+ let film=m[2].trim();
+ if(/^[([]/.test(text.slice(m[1].length).trim()))film=film.replace(/[)\]]\s*$/,'');
+ film=film.replace(/^["“‘']|["”’']$/g,'').trim();
+ return film?{title:m[1].trim(),film}:{title:text,film:''}
+}
+function display(t){
+ if(!t)return {title:'Not playing',album:''};
+ if(t.radio)return {title:t.title,album:t.album||''};
+ const part=splitFilm(t.title);
+ return {title:part.title||t.title,album:part.film||(normalize(t.album)!==normalize(t.title)?t.album:'')||''}
+}
 function cleanTitle(x){
- let title=String(x||'').trim();
+ let title=splitFilm(x).title;
  for(let i=0;i<4;i++){
  const old=title;
  title=title.replace(/\s*[(\[]\s*(?:from\s+|feat\.?\s+|ft\.?\s+)[^)\]]+[)\]]\s*$/i,m=>edition.test(m)?m:'')
@@ -132,21 +147,25 @@ function cleanTitle(x){
  return title
 }
 function titleFor(t){
- const parts=cleanTitle(t.title).split(/\s+[-–—|]\s+/);
+ const bare=cleanTitle(t.title),parts=bare.split(/\s+[-–—|]\s+/);
  if(parts.length===2&&credits(t.artist).includes(normalize(parts[0])))return parts[1];
- return cleanTitle(t.title)
+ return bare
 }
 function match(t,s){
  const x=normalize(titleFor(t)),y=normalize(titleFor(s));
- if(!x||x!==y)return 0;
+ if(!x||x.replace(/ /g,'')!==y.replace(/ /g,''))return 0;
+ const filmA=splitFilm(t.title).film,filmB=splitFilm(s.title).film;
+ if(filmA&&filmB&&normalize(filmA)!==normalize(filmB))return 0;
  const a=credits(t.artist),b=credits(s.artist);
  const shared=a.filter(n=>b.some(m=>m===n||(n.length>=6&&n.replace(/ /g,'')===m.replace(/ /g,''))));
  if(a.length&&b.length&&!shared.length)return 0;
  const diff=t.duration&&s.duration?Math.abs(t.duration-s.duration):null;
  if(diff!==null&&diff>12)return 0;
- const sameAlbum=t.album&&s.album&&normalize(t.album)===normalize(s.album);
+ const albumA=normalize(filmA||t.album),albumB=normalize(filmB||s.album);
+ const sameAlbum=albumA&&albumB&&albumA===albumB;
+ if(x!==y&&(!shared.length||(!sameAlbum&&(diff===null||diff>4))))return 0;
  if(!shared.length&&!sameAlbum&&(diff===null||diff>4))return 0;
- return 10+shared.length*3+(diff!==null&&diff<4?2:0)+(sameAlbum?3:0)
+ return (x===y?10:8)+shared.length*3+(diff!==null&&diff<4?2:0)+(sameAlbum?3:0)
 }
 async function alternatives(t){
  const q=titleFor(t);
@@ -178,7 +197,8 @@ function prepare(t){
 }
 async function lookupTrack(a,t){
  const title=titleFor(t),artists=String(t.artist||'').split(/[,;&•]/).map(n=>n.trim()).filter(Boolean),artist=artists[0]||'';
- const queries=new Set([title,(title+' '+artist).trim(),(title+' '+(artists[1]||'')).trim(),t.title].filter(Boolean));
+ const film=splitFilm(t.title).film;
+ const queries=new Set([title,(title+' '+artist).trim(),(title+' '+(artists[1]||'')).trim(),film?title+' '+film:'',t.title].filter(Boolean));
  let count=0;
  for(const q of queries){
   if(a.until>Date.now())throw Error('HTTP 429');
@@ -451,5 +471,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {account,syncAccount,restoreAccount,preload,clearWarm:()=>{warm=null},savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {display,account,syncAccount,restoreAccount,preload,clearWarm:()=>{warm=null},savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

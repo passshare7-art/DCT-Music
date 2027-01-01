@@ -1,0 +1,27 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+global.window={};global.localStorage={getItem:()=>null};
+const m=new Function(fs.readFileSync('app/music.js','utf8')+';return DCT')();
+const film='OM Chapter 1: Uthiram - The Blood (Tamil)',title='Veezha Veera';
+const sample={id:'1',title:title+' (From “'+film+'”)',artist:'Test Singer',duration:234};
+assert.deepEqual(m.display(sample),{title,album:film});
+assert(m.match(sample,{title,artist:sample.artist,duration:233}));
+assert.equal(m.match(sample,{...sample,title:title+' (From "Another Film")'}),0);
+assert.equal(m.match(sample,{...sample,title:title+' (Live)'}),0);
+assert.equal(m.match(sample,{...sample,title,artist:'Other'}),0);
+assert(m.match(sample,{...sample,title:'VeezhaVeera'}));
+assert.equal(m.match(sample,{...sample,title:'VeezhaVeera',duration:0}),0);
+assert.equal(m.display({...sample,title:'Title (Remix)'}).title,'Title (Remix)');
+const h=fs.readFileSync('app/index.html','utf8'),db={},P={queue:Array.from({length:200},(_,i)=>({...sample,id:String(i)})),i:50};
+const c={P,store:{set:(k,v)=>db[k]=v,del:k=>delete db[k],get:k=>db[k]},cur:()=>P.queue[P.i],audio:{currentTime:12},dctLoading:false,dctFailed:false,resumeAt:null,resumeTicket:0,dctSeq:1,DCT:m,$:()=>({}),fmt:String};
+vm.createContext(c);vm.runInContext(h.slice(h.indexOf('function snapshot('),h.indexOf("listenAudio('loadedmetadata'")),c);
+c.saveSession();const orig=db['dct.continue'];c.audio.currentTime=24;c.saveSession(true);assert.equal(orig,db['dct.continue']);c.restoreSession();assert.equal(c.resumeAt,24);
+console.log('Queue checkpoint bytes',Buffer.byteLength(JSON.stringify(orig)),Buffer.byteLength(JSON.stringify(db['dct.position'])));
+let open=false;
+const pair=()=>['dock','np'].map(name=>({closest:sel=>sel==='#'+name,style:{},value:0}));
+const elements={'.js-seek':pair(),'.seek-lens':pair(),'.seek-fill':pair()};
+Object.assign(c,{dragging:false,npEl:{classList:{contains:()=>open}},$$:s=>elements[s]||[]});
+vm.runInContext(h.slice(h.indexOf('const clocks='),h.indexOf('function markCurrent()')),c);
+c.setSeek(.45);assert.deepEqual(elements['.js-seek'].map(e=>e.value),[450,0]);
+open=true;c.setSeek(.45);c.setSeek(.6);assert.deepEqual(elements['.js-seek'].map(e=>e.value),[450,600]);
+open=false;c.setSeek(.6);assert.equal(elements['.js-seek'][0].value,600);
+console.log('PASS film credits, version protection, position restore and progress isolation')
