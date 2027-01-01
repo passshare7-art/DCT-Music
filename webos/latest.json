@@ -1,6 +1,6 @@
 {
   "id": "com.dct.music",
-  "version": "0.1.20",
-  "sha256": "162bcf999e7be4db7a600ddffafc8e163faac123f792c54f6a07aa5e64c25df1",
-  "notes": "A new update screen with clearer release notes and remote-friendly buttons. Check your installed version in Settings."
+  "version": "0.1.21",
+  "sha256": "ba84f8b764bf6cae5e65264173167b0a9b595fa1126500b47581b3857c97e06e",
+  "notes": "Fix missing track IDs on custom stream paths. Support more add-on response formats and show where playback failed."
 }

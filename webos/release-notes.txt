@@ -1,1 +1,1 @@
-A new update screen with clearer release notes and remote-friendly buttons. Check your installed version in Settings.
+Fix missing track IDs on custom stream paths. Support more add-on response formats and show where playback failed.

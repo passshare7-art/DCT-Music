@@ -5,7 +5,9 @@ let session;
 function method(name,fn){
  service.register(name,async m=>{
   try { m.respond({returnValue:true,data:await fn(m.payload)}); }
-  catch(e){m.respond({returnValue:false,errorCode:1,errorText:/^HTTP \d{3}$/.test(e.message)?e.message:'Connection unavailable'})}
+  catch(e){m.respond({returnValue:false,errorCode:1,errorText:/^HTTP \d{3}$/.test(e.message)?e.message:
+   e.code==='ETIMEDOUT'?'Request timeout':/^(ENOTFOUND|EAI_AGAIN)$/.test(e.code)?'DNS failed':
+   /CERT|TLS|SSL|SELF_SIGNED/.test(e.code)?'TLS failed':'Connection unavailable'})}
  });
 }
 function fetchText(p,hops){
@@ -16,7 +18,7 @@ function fetchText(p,hops){
   if(yt){headers['User-Agent']='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36';headers.Origin=u.origin;headers['Content-Type']='application/json'}
   const req=https.request({hostname:u.hostname,path:u.pathname+u.search,method:p.body?'POST':'GET',headers,lookup:(host,opts,cb)=>{
    require('dns').lookup(host,4,(e,ip)=>{
-    if(e||!ip||/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|2[2-5]\d)\./.test(ip))return cb(Error());
+    if(e)return cb(e);if(!ip||/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|2[2-5]\d)\./.test(ip))return cb(Error());
     if(opts&&opts.all)cb(null,[{address:ip,family:4}]);else cb(null,ip,4)
    })
   }},r=>{
@@ -32,7 +34,7 @@ function fetchText(p,hops){
     chunks.push(c)
    }).on('end',()=>resolve(p.probe?finishProbe():Buffer.concat(chunks).toString('utf8')))
   });
-  req.on('error',reject);req.setTimeout(12000,()=>req.destroy(Error()));req.end(p.body||undefined)
+  req.on('error',reject);req.setTimeout(12000,()=>req.destroy(Object.assign(Error(),{code:'ETIMEDOUT'})));req.end(p.body||undefined)
  })
 }
 

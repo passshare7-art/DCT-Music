@@ -13,7 +13,7 @@ function call(name,p={}){
   if(!B)return no(Error('TV service unavailable'));
   const b=new B();pending.add(b);
   const timer=setTimeout(()=>{pending.delete(b);try{b.cancel()}catch(e){}no(Error('TV service timeout'))},18000);
-  b.onservicecallback=s=>{clearTimeout(timer);pending.delete(b);try{let r=JSON.parse(s);if(!r.returnValue)no(Error(/^HTTP \d+$/.test(r.errorText)?r.errorText:'Service unavailable'));else ok(r.data)}catch(e){no(Error('Invalid service response'))}};
+  b.onservicecallback=s=>{clearTimeout(timer);pending.delete(b);try{let r=JSON.parse(s);if(!r.returnValue)no(Error(/^(HTTP \d{3}|DNS failed|TLS failed|Request timeout|Connection unavailable)$/.test(r.errorText)?r.errorText:'Service unavailable'));else ok(r.data)}catch(e){no(Error('Invalid service response'))}};
   b.call('luna://com.dct.music.bridge/'+name,JSON.stringify(p))
  })
 }
@@ -74,23 +74,45 @@ async function browse(id){
  const results=unique(out);if(cache.size>32)cache.clear();if(results.length)cache.set(id,results);return results
 }
 const list=(o,keys)=>Array.isArray(o)?o:keys.map(k=>o&&o[k]).find(Array.isArray)||[];
-const blocked=t=>t.drm||t.encrypted||t.decryptionKey||t.isDrm||t.licenseUrl;
+const blocked=t=>t.drm||t.encrypted||t.decryptionKey||t.isDrm||t.licenseUrl||t.is_drm||t.license_url||t.decryption_key||t.isEncrypted||t.is_encrypted;
 function endpoint(a,key,id='',query={}){
  const u=new URL(a.url),path=a[key]||(key==='search'?'search':'stream/{id}');
- u.pathname=u.pathname.replace(/\/manifest\.json$/i,'').replace(/\/$/,'')+'/'+path.replace(/^\/+/,'').replace('{id}',encodeURIComponent(id));
+ if(id==='.'||id==='..')throw Error('Invalid track ID');
+ const template=key==='stream'&&!/\{(?:id|trackId|track_id)\}/.test(path)?path.replace(/\/+$/,'')+'/{id}':path;
+ u.pathname=u.pathname.replace(/\/manifest\.json$/i,'').replace(/\/$/,'')+'/'+template.replace(/^\/+/,'').replace(/\{(?:id|trackId|track_id)\}/,encodeURIComponent(id));
  Object.entries(query).forEach(([k,v])=>u.searchParams.set(k,v));return u.href
 }
 const tier=()=>({0:'hi_res',320:'lossless',192:'high',128:'normal'})[JSON.parse(localStorage.getItem('cadence.quality')||'"0"')]||'hi_res';
 const options=()=>({quality:tier(),atmos:'none'});
-const direct=t=>safe(t.streamURL||t.streamUrl||t.url||t.directUrl);
-async function find(a,q){
+const direct=t=>safe(t.streamURL||t.streamUrl||t.stream_url||t.directUrl||t.direct_url||t.mediaUrl||t.media_url||t.downloadUrl||t.download_url||t.dataUrl||t.url);
+const needsHeaders=t=>[t.headers,t.requestHeaders,t.request_headers].some(h=>h&&Object.keys(h).length);
+async function addonJSON(url){
+ const raw=String(await request(url)).trim();
+ if(/^</.test(raw))throw Error('HTML instead of JSON');
+ let out;
+ try{out=JSON.parse(raw)}catch(e){throw Error('Invalid JSON')}
+ if(!out||typeof out!=='object')throw Error('Invalid response');
+ if(out.success===false||out.ok===false||out.error){
+  const code=Number(out.statusCode||out.status||out.code||(out.error||{}).code);
+  throw Error(Number.isInteger(code)&&code>=400&&code<=599?'HTTP '+code:'Add-on rejected request')
+ }
+ return out
+}
+const rawID=t=>[t.id,t.trackId,t.track_id,t.videoId,t.video_id].find(x=>typeof x==='number'||(typeof x==='string'&&x.trim()));
+const trackName=t=>t.title||t.name||t.trackName||t.track_name||t.track_title;
+async function find(a,q,fields={}){
  if(!a.on||a.until>Date.now())return [];
- const o=await json(a.catalog?a.url:endpoint(a,'search','',{...options(),q})).catch(e=>{if(e.message==='HTTP 429')a.until=Date.now()+60000;throw e});
+ const o=await addonJSON(a.catalog?a.url:endpoint(a,'search','',{...options(),q,...fields})).catch(e=>{if(e.message==='HTTP 429')a.until=Date.now()+60000;throw e});
  const keys=['tracks','songs','results','items','data'];
- return list(o.data||o,keys).filter(t=>t&&!blocked(t)&&(t.title||t.name)&&(t.id!=null||t.trackId!=null||t.videoId||direct(t))).map(t=>{
- const raw=String(t.id!=null?t.id:t.trackId!=null?t.trackId:t.videoId||''),artist=t.artistName||t.artist||t.artists||t.artist_name||'';
- const title=String(t.title||t.name);
- return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.filter(Boolean).map(x=>typeof x==='object'?(x.name||x.artistName||''):x).filter(Boolean).join(', '):typeof artist==='object'?(artist.name||artist.artistName||''):String(artist),album:t.albumName||(t.album&&typeof t.album==='object'?t.album.name||'':String(t.album||'')),duration:seconds(t.durationSec||t.durationSeconds||Number(t.durationMs||t.duration_ms)/1000||t.duration),coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:direct(t)})
+ const payload=o.data||o;
+ if(blocked(o)||blocked(payload))throw Error('Protected stream');
+ const rows=list(payload,keys);
+ const usable=rows.filter(t=>t&&!blocked(t)&&trackName(t)&&(rawID(t)!=null||(!needsHeaders(t)&&direct(t))));
+ if(rows.length&&!usable.length)throw Error(rows.some(t=>t&&blocked(t))?'Protected stream':'Missing track ID or title');
+ return usable.map(t=>{
+ const raw=String(rawID(t)==null?'':rawID(t)),artist=t.artistName||t.artist||t.artists||t.artist_name||'';
+ const title=String(trackName(t));
+ return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.filter(Boolean).map(x=>typeof x==='object'?(x.name||x.artistName||''):x).filter(Boolean).join(', '):typeof artist==='object'?(artist.name||artist.artistName||''):String(artist),album:t.albumName||t.album_name||(t.album&&typeof t.album==='object'?t.album.name||'':String(t.album||'')),duration:seconds(t.durationSec||t.durationSeconds||Number(t.durationMs||t.duration_ms)/1000||t.duration),coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:needsHeaders(t)?'':direct(t)})
  }).filter(t=>!a.catalog||(t.title+' '+t.artist).toLowerCase().includes(q.toLowerCase()))
 }
 async function install(link){
@@ -202,7 +224,8 @@ async function lookupTrack(a,t){
  let count=0;
  for(const q of queries){
   if(a.until>Date.now())throw Error('HTTP 429');
-  const hits=await find(a,q);
+  const fields=q===title||q===t.title?{}:{title,artist:q.slice(title.length+1)};
+  const hits=await find(a,q,q===title+' '+film?{}:fields);
   count+=hits.length;
   const ranked=hits.map(track=>({track,score:match(t,track)})).filter(x=>x.score).sort((a,b)=>b.score-a.score);
   if(ranked.length){
@@ -256,25 +279,38 @@ async function lookupStream(t,onMatch,stage,skip=[]){
  const enabled=addons.filter(x=>x.on&&!skip.includes(x.key));
  const preferred=pick?pick.source:t.source;
  enabled.sort((a,b)=>Number(b.key===preferred)-Number(a.key===preferred));
+ let priority=0;
  for(let a of enabled){
+ let phase='Search';
  try{
- if(a.until>Date.now()){issue='HTTP 429 · try later';continue}
+ if(a.until>Date.now())throw Error('HTTP 429');
  if(stage)stage('match');
  let s;
  if(pick&&pick.source===a.key)s=(await find(a,titleFor(t))).find(x=>x.id===pick.to);
- if(!s)s=t.source===a.key?t:await selectTrack(a,t);
+ if(!s)s=t.source===a.key&&(t.raw||t.direct)?t:await selectTrack(a,t);
+ phase='Stream';
  if(stage)stage('stream');
  if(s.direct){if(onMatch)onMatch(s);return s.direct}
- if(!s.raw)continue;
- const res=await json(endpoint(a,'stream',s.raw,options())),d=res.data||res;
- if(blocked(res)||blocked(d)){issue='Protected stream';continue}
- const candidates=list(d,['streams','sources']).concat(d).filter(x=>x&&!blocked(x)&&direct(x)&&!Object.keys(x.headers||{}).length);
+ if(!s.raw)throw Error('Invalid track ID');
+ const res=await addonJSON(endpoint(a,'stream',s.raw,options())),d=res.data||res;
+ if(blocked(res)||blocked(d))throw Error('Protected stream');
+ if(needsHeaders(res)||needsHeaders(d))throw Error('Custom headers required');
+ const nested=list(d,['streams','sources']);
+ const items=nested.length?nested:d.stream?[].concat(d.stream):[d];
+ const candidates=items.map(x=>typeof x==='string'?{url:x}:x).filter(x=>x&&!blocked(x)&&direct(x)&&!needsHeaders(x));
  const isLossless=x=>/\b(flac|wav|alac)\b/i.test([x.codec,x.format,x.mimeType,x.quality,direct(x)].filter(Boolean).join(' '));
  const wantHi=tier()==='hi_res'||tier()==='lossless';
  candidates.sort((x,y)=>(Number(y.bitDepth||0)-Number(x.bitDepth||0))||(wantHi?Number(isLossless(y))-Number(isLossless(x)):0)||(Number(y.sampleRate||0)-Number(x.sampleRate||0))||(Number(y.bitrate||0)-Number(x.bitrate||0)));
  if(candidates.length){if(onMatch)onMatch(s);return direct(candidates[0])}
- issue='No supported direct audio stream'
- }catch(e){if(e.message==='HTTP 429')a.until=Date.now()+60000;issue=/^(HTTP|Different recording|No add-on results)/.test(e.message)?e.message:'Source unavailable'}
+ if(items.some(x=>x&&blocked(x)))throw Error('Protected stream');
+ if(items.some(x=>x&&needsHeaders(x)))throw Error('Custom headers required');
+ throw Error('No supported audio URL')
+ }catch(e){
+  if(e.message==='HTTP 429'&&!(a.until>Date.now()))a.until=Date.now()+60000;
+  const msg=/^(HTTP \d{3}|Different recordings found|Different recording · try Search by title|No add-on results · try Search by title|DNS failed|TLS failed|Request timeout|Connection unavailable|TV service timeout|TV service unavailable|Invalid service response|Service unavailable|Invalid JSON|HTML instead of JSON|Invalid response|Add-on rejected request|Missing track ID or title|Invalid track ID|Protected stream|Custom headers required|No supported audio URL)$/.test(e.message)?e.message:e.name==='AbortError'?'Request timeout':'Connection or response error';
+  const rank=phase==='Stream'?3:/^(Different recording|No add-on results)/.test(msg)?1:2;
+  if(rank>priority){priority=rank;issue=phase+' · '+msg}
+ }
  }
  throw Error(issue)
 }
