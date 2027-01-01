@@ -46,7 +46,7 @@
 *{box-sizing:border-box;margin:0;scrollbar-width:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 html{font-size:clamp(14px,10px + .52vw,22px);-webkit-text-size-adjust:100%}
-html.nomouse,html.nomouse *{cursor:none!important}
+html:not(.realtv).nomouse,html:not(.realtv).nomouse *{cursor:none!important}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
   background:var(--bg);color:var(--fg);height:100vh;overflow:hidden;
@@ -849,6 +849,16 @@ html.realtv #np.open{transition:transform .26s ease-out}
 #np .seek:active .seek-lens,body:not(.is-playing) .seek-lens{transition:none}
 
 @media(prefers-reduced-motion:reduce){.seek-lens,.seek-lens:after{transition:none}}
+</style><style>
+button,a[href],.trk,.qi,.seek input{cursor:pointer}
+#np .seek input,#dock .seek input{height:100%;width:100%;z-index:4;pointer-events:auto;touch-action:none}
+#np-status{white-space:normal!important}
+#choose-track{margin-top:.45rem;font-size:.9rem;background:#ffffff28;color:#fff;padding:.58rem 1rem;border-radius:2rem}
+#choices{position:fixed;z-index:99998;left:0;top:0;width:100%;height:100%;background:#0b0b14ed;color:#fff;padding:7vh 13vw;overflow:auto}
+#choices button{display:block;color:white;text-align:left;background:#ffffff15;width:100%;margin:.55rem 0;padding:.8rem 1rem;border-radius:.7rem;font-size:1rem}
+#choices small{display:block;opacity:.78;margin-top:.25rem}
+#choices button:focus,#choices button:hover,#choose-track:focus,#choose-track:hover{background:white;color:#171720;outline:none}
+#choices h2{margin:1rem 0}
 </style></head>
 <body>
 
@@ -917,6 +927,7 @@ html.realtv #np.open{transition:transform .26s ease-out}
   <div class="q-list" id="q-list"></div>
 </aside>
 
+<section hidden id="choices" role="dialog" aria-modal="true" aria-label="Choose recording"><h2>Choose recording</h2><button id="close-choices">Back to player</button><p id="choice-info"></p><div id="versions"></div></section>
 <!-- Now playing -->
 <section id="np" class="np" aria-label="Now playing" aria-hidden="true">
   <div class="np-bg" id="np-bg"></div>
@@ -927,7 +938,7 @@ html.realtv #np.open{transition:transform .26s ease-out}
       <div class="np-meta">
         <div class="np-t js-title">Not playing</div>
         <div class="np-a js-sub"></div>
-        <div class="np-al js-album"></div><div class="np-al" role="status" id="np-status"></div>
+        <div class="np-al js-album"></div><div class="np-al" role="status" id="np-status"></div><button id="choose-track" hidden>Choose recording</button>
       </div>
       <div class="np-q" id="np-q" aria-label="Up next">
         <div class="q-head"><h2>Up next</h2><button class="btn-t" data-act="queue-clear">Clear</button></div>
@@ -1629,7 +1640,7 @@ function playbackStarted(){
  const now=Date.now(),secs=n=>(n/1000).toFixed(1)+'s';
  const label=$('#np-status');
  label.textContent='Match '+secs(x.match-x.start)+' · Link '+secs(x.link-x.match)+' · Buffer '+secs(now-x.link);
- setTimeout(()=>{if(x.ticket===dctSeq)label.textContent=''},5000);
+ setTimeout(()=>{if(x.ticket===dctSeq&&!dctFailed)label.textContent=''},5000);
  DCT.verify(x.url).then(v=>{if(v&&x.ticket===dctSeq){x.track.dctQuality=v;$$('.js-album').forEach(el=>{el.textContent=[x.track.album,v].filter(Boolean).join(' · ')})}}).catch(()=>{});
 }
 
@@ -1640,7 +1651,7 @@ async function loadAt(i, autoplay = true, openPlayer=false) {
 
   const ticket=++dctSeq;
   const timing=startup={ticket,track:s,start:Date.now()};
-  dctLoading=true;dctFailed=false;s.dctQuality='';
+  dctLoading=true;dctFailed=false;s.dctQuality='';$('#choose-track').hidden=true;
   $('#np-status').textContent='Finding audio…';
   if(openPlayer&&!$('#np').classList.contains('open'))setNP(true);
   audio.pause();paintMeta();markCurrent();renderQueue();
@@ -1655,7 +1666,7 @@ async function loadAt(i, autoplay = true, openPlayer=false) {
     if(audio.hint!==undefined)audio.hint={radio:true};
     timing.link=Date.now();timing.match=timing.match||timing.link;timing.url=u;
     $('#np-status').textContent='Buffering…';audio.src=u;dctLoading=false;
-  }catch(e){if(ticket===dctSeq){dctLoading=false;dctFailed=true;$('#np-status').textContent=e.message+' · Play to retry';toast(e.message)}return}
+  }catch(e){if(ticket===dctSeq){dctLoading=false;dctFailed=true;$('#choose-track').hidden=false;if(typeof npEl!=='undefined'&&npEl.classList.contains('open'))$('#choose-track').focus();$('#np-status').textContent=e.message+' · Play to retry';toast(e.message)}return}
   if (autoplay) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); }
   paintMeta();
   if (!s.radio) api('scrobble', { id: s.id, submission: false }).catch(() => {});
@@ -1800,28 +1811,39 @@ audio.addEventListener('playing', () => { P.errors = 0; playbackStarted(); });
 audio.addEventListener('ended', () => { if (cur() && cur().radio) { toast('The station stopped. Press play to try again.'); return; } next(true); });
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src')||dctLoading) return;
-  dctFailed=true;startup=null;$('#np-status').textContent='Playback failed · Play to retry';
+  dctFailed=true;startup=null;$('#choose-track').hidden=false;$('#np-status').textContent='Playback failed · Play to retry';
   if (cur() && cur().radio) { toast("Couldn't play this station. It may be offline."); return; }
   P.errors++;
-  if (P.errors <= 2 && P.i + 1 < P.queue.length) { toast("Couldn't play that track. Skipping."); setTimeout(() => next(false), 600); }
+  if (P.errors <= 2 && P.i + 1 < P.queue.length) { toast("Couldn't play that track. Skipping."); const ticket=dctSeq;setTimeout(()=>{if(ticket===dctSeq&&dctFailed&&$('#choices').hidden)next(false)},2500); }
   else toast("Couldn't play this track. Check the server or try a lower streaming quality in Settings.");
 });
 
-$$('.js-seek').forEach(r => {
-  // Only a mouse / touch / Magic Remote drag holds the bar still. Seeking with keys never does:
-  // leaving the bar with an arrow key used to leave this switched on, and the bar froze.
-  r.addEventListener('pointerdown', () => { dragging = true; clearTimeout(dragT); dragT = setTimeout(() => { dragging = false; }, 8000); });
-  r.addEventListener('change', () => { dragging = false; });
-  r.addEventListener('blur', () => { dragging = false; });
-  r.addEventListener('input', () => {
-    const d = dur(); if (!d) return;
-    const f = r.value / 1000; audio.currentTime = f * d;
-    setSeek(f);
-    $$('.js-cur').forEach(e => { e.textContent = fmt(f * d); });
-  });
+// Update both visible bars while dragging, but seek the decoder only on release.
+let pendingSeek=null;
+function finishDrag(commit){
+ clearTimeout(dragT);dragging=false;
+ const job=pendingSeek;pendingSeek=null;
+ if(commit&&job&&job.ticket===dctSeq&&!dctLoading&&!dctFailed)audio.currentTime=job.time;
+ scheduleProgress()
+}
+function beginDrag(){
+ if(dctLoading||dctFailed||dragging)return;
+ dragging=true;clearTimeout(dragT);dragT=setTimeout(()=>finishDrag(false),15000)
+}
+sliders.forEach(r=>{
+ for(const ev of ['pointerdown','mousedown'])r.addEventListener(ev,beginDrag);
+ r.addEventListener('input',()=>{
+  const d=dur();if(!d||dctLoading||dctFailed)return;
+  const f=Number(r.value)/1000;
+  pendingSeek={time:f*d,ticket:dctSeq};
+  setSeek(f);clocks.forEach(e=>e.textContent=fmt(f*d));
+  if(!dragging)finishDrag(true)
+ });
+ r.addEventListener('change',()=>finishDrag(true));
+ r.addEventListener('blur',()=>finishDrag(false))
 });
-window.addEventListener('pointerup', () => { dragging = false; }, true);
-window.addEventListener('pointercancel', () => { dragging = false; }, true);
+for(const ev of ['pointerup','mouseup'])window.addEventListener(ev,()=>{if(dragging)finishDrag(true)},true);
+window.addEventListener('pointercancel',()=>finishDrag(false),true);
 audio.volume = Math.max(0, Math.min(1, store.get('cadence.vol', 80) / 100));
 
 if ('mediaSession' in navigator) {
@@ -2570,7 +2592,10 @@ async function viewFavorites(my) {
 /* ----- The pointer hides when keys or a controller are used, and comes back when the mouse moves ----- */
 let mouseX = -1, mouseY = -1;
 function hideMouse() { document.documentElement.classList.add('nomouse'); }
-window.addEventListener('keydown', hideMouse, true);
+window.addEventListener('keydown',e=>{if([37,38,39,40].includes(e.keyCode))hideMouse()},true);
+function restorePointer(){const c=document.documentElement.classList;if(c.contains('nomouse'))c.remove('nomouse')}
+for(const ev of ['pointermove','pointerdown','mouseover'])window.addEventListener(ev,restorePointer,true);
+document.addEventListener('cursorStateChange',e=>{if(e.detail&&e.detail.visibility)restorePointer()});
 window.addEventListener('mousemove', e => {
   const moved = Math.abs(e.clientX - mouseX) + Math.abs(e.clientY - mouseY) >= 2;   // layout changes under a still pointer also fire mousemove
   mouseX = e.clientX; mouseY = e.clientY;
@@ -3364,7 +3389,43 @@ function goBack() {
   return false;
 }
 const toggleNP = () => { if (npEl.classList.contains('open')) setNP(false); else if (cur()) setNP(true); else toast('Nothing is playing yet'); };
+let choiceId=0;
+function closeChoices(){
+ choiceId++;$('#choices').hidden=true;$('#versions').textContent='';
+ if(!$('#choose-track').hidden)$('#choose-track').focus()
+}
+$('#close-choices').onclick=closeChoices;
+$('#choose-track').onclick=async()=>{
+ const current=cur();if(!current)return;
+ const session=++choiceId,ticket=dctSeq,info=$('#choice-info'),list=$('#versions');
+ $('#choices').hidden=false;$('#choices').scrollTop=0;$('#close-choices').focus();
+ info.textContent='Searching enabled add-ons…';list.textContent='';
+ const rows=await DCT.alternatives(current).catch(()=>[]);
+ if(session!==choiceId||ticket!==dctSeq)return;
+ info.textContent=rows.length?'Select the correct artist and version for this play.':'No playable candidates returned. Check the source or try Search.';
+ for(const {track,provider} of rows){
+  const btn=document.createElement('button'),sub=document.createElement('small');
+  btn.textContent=track.title;sub.textContent=[track.artist,track.album,track.duration?fmt(track.duration):'',provider].filter(Boolean).join(' · ');
+  btn.appendChild(sub);list.appendChild(btn);
+  btn.onclick=()=>{
+   if(ticket!==dctSeq||cur()!==current)return closeChoices();
+   closeChoices();P.queue[P.i]=track;
+   if(P.orig)P.orig=P.orig.map(x=>x===current?track:x);
+   loadAt(P.i);setNP(true)
+  }
+ }
+ if(list.firstChild)list.firstChild.focus()
+};
 function onKeyDown(e) {
+  if(!$('#choices').hidden){
+   if(isBackKey(e)||e.key==='Backspace'){e.preventDefault();closeChoices();return}
+   const keys=$$('#choices button'),i=keys.indexOf(document.activeElement);
+   if([37,38,39,40].includes(e.keyCode)){
+    e.preventDefault();const n=Math.min(keys.length-1,Math.max(0,i+(e.keyCode<39?-1:1)));
+    keys[n].focus();keys[n].scrollIntoView({block:'nearest'})
+   }
+   return
+  }
   if(!document.getElementById("setup").hidden)return;
   const k = e.keyCode, a = document.activeElement;
   // Player shortcuts that also work while typing (search, sign-in): Ctrl+Space play/pause, Ctrl+Left / Right previous / next, Ctrl+Enter Now Playing
