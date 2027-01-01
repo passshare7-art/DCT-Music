@@ -24,3 +24,6 @@ assert(dock.indexOf('js-title')<dock.indexOf('js-seek')&&dock.indexOf('js-seek')
 assert.equal((h.split('<script>')[0].match(/class="js-seek"/g)||[]).length,2);
 assert(h.includes('if(generation!==accentGeneration)return;'));
 console.log('PASS floating dock layout order, dual sliders, artwork race guard')
+assert(h.includes('width:69vw;height:10.4vh'));
+assert(h.includes('#dock .seek{position:absolute'));
+assert(h.includes("go($('#dock .js-seek'))"));
