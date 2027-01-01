@@ -1,5 +1,5 @@
 const Updates=(()=>{
- const current='0.1.16';
+ const current='0.1.17';
  const base='https://raw.githubusercontent.com/passshare7-art/DCT-Music/webos-standalone/webos/';
  const valid=v=>typeof v==='string'&&/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(v);
  function newer(a,b){

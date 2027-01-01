@@ -1,6 +1,6 @@
 {
   "id": "com.dct.music",
-  "version": "0.1.16",
-  "sha256": "f9750ab6ab21dba101730c77d516b0ca8c76e906ffebbe9dce3a5b9090cfe30c",
-  "notes": "Avoid polling gamepads during startup. Show actionable feedback when Play is rejected. Remote Play respects pending loads and retries the selected track."
+  "version": "0.1.17",
+  "sha256": "14c7e1542598f4c949e13f78e423f78e15b81e6106d2e05ce8e92b7de07da564",
+  "notes": "QA audit & TV optimizations: lazy-load Opus decoder & ticker; deduplicate cover fetches & reuse canvases; throttle row scroll; bound caches; skip redundant Home redraws; fix Daily Mix queue replacement (seamless when first track plays), phone remote 429 & socket cleanup, duration-as-artist parsing, lossless ranking, Setup/radio focus, toast dock offset, seek guards, and Wrapped pause flush."
 }

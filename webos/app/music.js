@@ -4,7 +4,7 @@ const get=(k,d=[])=>JSON.parse(localStorage.getItem('dct.'+k)||'null')||d;
 const put=(k,v)=>localStorage.setItem('dct.'+k,JSON.stringify(v));
 const addons=get('sources'),library=get('lists'),songs=new Map(),cache=new Map(),pending=new Set();
 const unique=a=>Array.from(new Map(a.map(t=>[t.id,t])).values());
-const remember=t=>{songs.set(t.id,t);return t};
+const remember=t=>{if(!t||!t.id)return t;if(songs.has(t.id))songs.delete(t.id);songs.set(t.id,t);if(songs.size>1500){for(const k of songs.keys()){if(songs.size<=1200)break;if(!/^(g:|b:)/.test(k))songs.delete(k)}}return t};
 ['recent','stars','lists'].forEach(k=>get(k).forEach(remember));
 const safe=x=>{try{let u=new URL(x);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href.replace(/"/g,'%22')}catch(e){}return ''};
 function call(name,p={}){
@@ -24,8 +24,10 @@ async function request(url,body,probe=false){
  try{let r=await fetch(url,{signal:c.signal,credentials:'omit',method:body?'POST':'GET',body,headers:probe?{Range:'bytes=0-63'}:body?{'Content-Type':'application/json'}:{}});
  if(!r.ok)throw Error('HTTP '+r.status);
  if(!probe)return await r.text();
- const reader=r.body.getReader(),chunk=await reader.read();reader.cancel();
- return {hex:Array.from(chunk.value.slice(0,64),x=>x.toString(16).padStart(2,'0')).join(''),bytes:Number((r.headers.get('content-range')||'').split('/')[1]||(r.status===200?r.headers.get('content-length'):0))||0}
+ const reader=r.body&&r.body.getReader?r.body.getReader():null,head=[];let got=0;
+ if(reader){while(got<64){const {done,value}=await reader.read();if(done||!value)break;const take=value.subarray(0,64-got);head.push(take);got+=take.length}try{reader.cancel()}catch(e){}}
+ const buf=new Uint8Array(got);let off=0;for(const p of head){buf.set(p,off);off+=p.length}
+ return {hex:Array.from(buf,x=>x.toString(16).padStart(2,'0')).join(''),bytes:Number((r.headers.get('content-range')||'').split('/')[1]||(r.status===200?r.headers.get('content-length'):0))||0}
  }finally{clearTimeout(timer)}
 }
 const json=async u=>JSON.parse(await request(u));
@@ -48,7 +50,7 @@ function parse(o,items=[],next=[]){
  const r=o.musicTwoRowItemRenderer||o.musicResponsiveListItemRenderer;
  if(r){
  const cols=(r.flexColumns||[]).map(x=>(x.musicResponsiveListItemFlexColumnRenderer||{}).text);
- const head=r.title||cols[0],title=txt(head),by=r.subtitle||cols[1],artist=txt(by).split(/\s*[•·]\s*/).filter(x=>x&&!/^(?:song|video|music video|single|album|playlist|artist|explicit|\d+:\d+|\d[\d.,]*[MK]? views?)$/i.test(x.trim()))[0]||'';
+ const head=r.title||cols[0],title=txt(head),by=r.subtitle||cols[1],artist=txt(by).split(/\s*[•·]\s*/).filter(x=>{const s=x.trim();return s&&!/^(?:song|video|music video|single|album|playlist|artist|explicit|\d+:\d+|\d+\s*(?:hr|hrs|hour|hours|min|mins|sec|secs)(?:\s+\d+\s*(?:min|mins|sec|secs))?|(?:19|20)\d{2}|\d[\d.,]*[MK]?\s*(?:views?|plays?))$/i.test(s)})[0]||'';
  const nav=r.navigationEndpoint||(((head||{}).runs||[])[0]||{}).navigationEndpoint||{};
  const b=(nav.browseEndpoint||{}).browseId||'',v=(r.playlistItemData||{}).videoId||(nav.watchEndpoint||{}).videoId;
  const a=((r.thumbnailRenderer||r.thumbnail||{}).musicThumbnailRenderer||{}).thumbnail;
@@ -88,7 +90,7 @@ async function find(a,q){
  return list(o.data||o,keys).filter(t=>t&&!blocked(t)&&(t.title||t.name)&&(t.id!=null||t.trackId!=null||t.videoId||direct(t))).map(t=>{
  const raw=String(t.id!=null?t.id:t.trackId!=null?t.trackId:t.videoId||''),artist=t.artistName||t.artist||t.artists||t.artist_name||'';
  const title=String(t.title||t.name);
- return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.filter(Boolean).map(x=>x.name||x.artistName||x).join(', '):artist.name||String(artist),album:t.albumName||(t.album||{}).name||String(t.album||''),duration:seconds(t.durationSec||t.durationSeconds||Number(t.durationMs||t.duration_ms)/1000||t.duration),coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:direct(t)})
+ return remember({id:'a:'+a.key+':'+(raw||title),raw,source:a.key,title,name:title,artist:Array.isArray(artist)?artist.filter(Boolean).map(x=>typeof x==='object'?(x.name||x.artistName||''):x).filter(Boolean).join(', '):typeof artist==='object'?(artist.name||artist.artistName||''):String(artist),album:t.albumName||(t.album&&typeof t.album==='object'?t.album.name||'':String(t.album||'')),duration:seconds(t.durationSec||t.durationSeconds||Number(t.durationMs||t.duration_ms)/1000||t.duration),coverArt:safe(t.artworkURL||t.artworkUrl||t.albumArtworkURL||t.cover||t.thumbnail||t.image),direct:direct(t)})
  }).filter(t=>!a.catalog||(t.title+' '+t.artist).toLowerCase().includes(q.toLowerCase()))
 }
 async function install(link){
@@ -102,9 +104,9 @@ async function install(link){
  library.splice(0,library.length,...unique([t,...library]));put('lists',library);return
  }
  if(!/\.json$/i.test(u.pathname))u.pathname=u.pathname.replace(/\/$/,'')+'/manifest.json';
+ if(addons.some(a=>a.url===u.href))throw Error('Already installed');
  const m=await json(u.href),catalog=/catalog\.json$/i.test(u.pathname);
  if(!catalog&&!(m.name||m.id||(m.manifest||{}).name))throw Error('Unrecognized manifest');
- if(addons.some(a=>a.url===u.href))throw Error('Already installed');
  let a={key:Date.now().toString(36),url:u.href,catalog,name:String(m.name||u.hostname).slice(0,50),on:true};
  for(let k of ['search','stream']){
  const p=(m.endpoints||{})[k];if(typeof p==='string'&&/^\/?[\w/{}.-]+$/.test(p)&&!p.includes('..'))a[k]=p
@@ -191,7 +193,7 @@ async function lookupTrack(a,t){
  }
  throw Error(count?'Different recording · try Search by title':'No add-on results · try Search by title')
 }
-function bestThumbnail(t){return (Object.values(t||{}).sort((a,b)=>b.width-a.width)[0]||{}).url}
+function bestThumbnail(t){return (Object.values(t||{}).sort((a,b)=>(b.width||0)-(a.width||0))[0]||{}).url}
 function artwork(id,size=480){
  const original=safe(id);if(!original)return '';
  const u=new URL(original);
@@ -247,7 +249,9 @@ async function lookupStream(t,onMatch,stage,skip=[]){
  const res=await json(endpoint(a,'stream',s.raw,options())),d=res.data||res;
  if(blocked(res)||blocked(d)){issue='Protected stream';continue}
  const candidates=list(d,['streams','sources']).concat(d).filter(x=>x&&!blocked(x)&&direct(x)&&!Object.keys(x.headers||{}).length);
- candidates.sort((x,y)=>Number(y.bitDepth||0)-Number(x.bitDepth||0));
+ const isLossless=x=>/\b(flac|wav|alac)\b/i.test([x.codec,x.format,x.mimeType,x.quality,direct(x)].filter(Boolean).join(' '));
+ const wantHi=tier()==='hi_res'||tier()==='lossless';
+ candidates.sort((x,y)=>(Number(y.bitDepth||0)-Number(x.bitDepth||0))||(wantHi?Number(isLossless(y))-Number(isLossless(x)):0)||(Number(y.sampleRate||0)-Number(x.sampleRate||0))||(Number(y.bitrate||0)-Number(x.bitrate||0)));
  if(candidates.length){if(onMatch)onMatch(s);return direct(candidates[0])}
  issue='No supported direct audio stream'
  }catch(e){if(e.message==='HTTP 429')a.until=Date.now()+60000;issue=/^(HTTP|Different recording|No add-on results)/.test(e.message)?e.message:'Source unavailable'}
@@ -309,9 +313,9 @@ async function syncAccount(){
  const n=googleSession;
  const [profile,all]=await Promise.all([pages('channels',{}),pages('playlists',{})]);
  if(n!==googleSession)throw Error('Cancelled');
- channel=profile[0]&&profile[0].snippet.title||'YouTube';
+ channel=profile[0]&&profile[0].snippet&&profile[0].snippet.title||'YouTube';
  for(const id of songs.keys())if(id.startsWith('g:'))songs.delete(id);
- googleLists=[{id:'g:LL',name:'Liked music',title:'Liked music'},...all.map(x=>({id:'g:'+x.id,name:x.snippet.title,title:x.snippet.title,coverArt:safe(bestThumbnail(x.snippet.thumbnails))}))];
+ googleLists=[{id:'g:LL',name:'Liked music',title:'Liked music'},...all.filter(x=>x&&x.id&&x.snippet).map(x=>({id:'g:'+x.id,name:x.snippet.title||'',title:x.snippet.title||'',coverArt:safe(bestThumbnail(x.snippet.thumbnails))}))];
  googleLists.forEach(remember);lastSync=Date.now()
 }
 async function restoreAccount(){
@@ -323,7 +327,7 @@ async function restoreAccount(){
  await syncAccount();return true
 }
 
-let googleToken='',googleSession=0,googleLists=[],googleTracks=new Map();
+let googleToken='',googleSession=0,googleLists=[];
 async function google(p){return call('google',p)}
 async function signIn(client,secret,notify){
  if(auth||googleToken)throw Error('Disconnect first');const session=++googleSession;
@@ -358,7 +362,7 @@ async function pages(resource,query){
   data=await google({action:resource,token:googleToken,query,page})
  }
  if(data.error||session!==googleSession)throw Error('Reconnect YouTube');
- rows.push(...data.items);page=data.nextPageToken
+ rows.push(...(data.items||[]));page=data.nextPageToken
  }while(page&&rows.length<5000);
  return rows
 }
@@ -367,23 +371,23 @@ async function personal(id){
  if(id==='g:LL'){
   const liked=await pages('videos',{});
   if(n!==googleSession)return [];
-  return liked.filter(x=>x.snippet&&String(x.snippet.categoryId)==='10').map(x=>{
+  return liked.filter(x=>x&&x.snippet&&String(x.snippet.categoryId)==='10').map(x=>{
    const s=x.snippet;
    return remember({id:'private:'+x.id,title:s.title,name:s.title,artist:(s.channelTitle||'').replace(/ - Topic$/,''),coverArt:safe(bestThumbnail(s.thumbnails))})
   })
  }
  const rows=await pages('playlistItems',{playlistId:id.slice(2)});
  if(n!==googleSession)return [];
- return rows.filter(x=>x.snippet.resourceId.videoId).map(x=>{
+ return rows.filter(x=>x&&x.snippet&&x.snippet.resourceId&&x.snippet.resourceId.videoId).map(x=>{
  const s=x.snippet,t={id:'private:'+s.resourceId.videoId,title:s.title,name:s.title,artist:(s.videoOwnerChannelTitle||'').replace(/ - Topic$/,''),coverArt:safe(bestThumbnail(s.thumbnails))};
- googleTracks.set(t.id,t);return remember(t)
+ return remember(t)
  })
 }
 async function disconnect(revoke=true){
  recentMatches.clear();
  const token=auth&&auth.refresh||googleToken,wasSaved=persisted;
  googleToken='';googleSession++;auth=null;expiry=0;renewing=null;persisted=false;channel='';lastSync=0;warm=null;
- googleLists=[];googleTracks.clear();
+ googleLists=[];
  for(const id of songs.keys())if(/^(g:|private:)/.test(id))songs.delete(id);
  let failed=false;
  try{await AccountVault.clear()}catch(e){failed=wasSaved}
@@ -429,7 +433,7 @@ async function api(method,p={}){
  case 'unstar':put('stars',fav.filter(x=>x.id!==p.id));break;
  case 'scrobble':if(t)put('recent',unique([t,...get('recent')]).slice(0,60));break;
  case 'search3':{
- const q=p.query.trim();let results=[];
+ const q=String(p.query||'').trim();let results=[];
  if(!q||q==='""')results=unique([...fav,...get('recent')]);
  else {
  const groups=await Promise.all([ytm('search',{query:q}).then(o=>{let a=[];parse(o,a);return a}),...addons.map(a=>find(a,q))].map(x=>x.catch(()=>[])));
@@ -447,5 +451,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {account,syncAccount,restoreAccount,preload,savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {account,syncAccount,restoreAccount,preload,clearWarm:()=>{warm=null},savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

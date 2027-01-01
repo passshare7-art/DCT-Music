@@ -1,4 +1,4 @@
-# DCT Music for LG webOS · 0.1.16 experimental
+# DCT Music for LG webOS · 0.1.17 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
@@ -51,3 +51,9 @@ Node test-account.js simulates Google and IndexedDB using real Web Crypto. brows
 
 ### 0.1.16
 Deferred initial gamepad polling to the connection event after a crash on local Qt WebEngine 5.15.2. Play rejection now shows a retry instruction. Remote Play respects pending requests. A local Chromium 83 run with TV mode, an injected silent FLAC source and synthetic input covered play, pause, seek, Back, dock reopen and Next. LG hardware, LAN sources, real pointer, audio quality and service installation remain unverified.
+
+### 0.1.17
+QA audit and low-memory TV optimizations verified on the official LG webOS TV 26 Simulator 1.5.0 (with com.dct.music.bridge live), automated regression suite, and Chromium TV-mode FLAC playback checks: lazy-loaded the embedded Ogg Opus WASM decoder and 250 ms polling ticker; deduplicated 64 px artwork loads across backdrop/accent tinting with canvas reuse and cancelled fade timers; throttled row scroll arrows with rAF; skipped redundant Home innerHTML redraws and restored focus by element identity; bounded remember(), lyCache, waveLum and radioPics caches; fixed phone remote HTTP 429 throttling and socket/timer cleanup, duration strings shown as artists, lossless codec tie-breaking, Daily Mix queue replacement (preserving uninterrupted playback and current position when the first track is already playing while keeping reopenTrack unchanged elsewhere), Setup/radio focus handling, toast offset above the Liquid Glass dock, seek guards, Play focus halo, focused queue contrast, and Wrapped flush on pause/ended.
+
+Packaging note: ares-package warns that appinfo.json omits requiredACG. The existing configuration is kept intentionally for now because the app calls Luna services (com.dct.music.bridge and org.webosbrew.hbchannel.service); declaring an empty requiredACG array could restrict Luna calls on stricter firmware until verified on physical LG TVs. Physical TV hardware audio/HDMI, Magic Remote pointer/colored keys, LAN QR scan from a phone, real Google OAuth sync, Homebrew Channel OTA install, standby behavior, and older webOS TV generations still require real hardware verification.
+

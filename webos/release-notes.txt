@@ -1,1 +1,1 @@
-Avoid polling gamepads during startup. Show actionable feedback when Play is rejected. Remote Play respects pending loads and retries the selected track.
+QA audit & TV optimizations: lazy-load Opus decoder & ticker; deduplicate cover fetches & reuse canvases; throttle row scroll; bound caches; skip redundant Home redraws; fix Daily Mix queue replacement (seamless when first track plays), phone remote 429 & socket cleanup, duration-as-artist parsing, lossless ranking, Setup/radio focus, toast dock offset, seek guards, and Wrapped pause flush.

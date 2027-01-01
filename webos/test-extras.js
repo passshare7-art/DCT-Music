@@ -17,7 +17,8 @@ vm.createContext(ctx);vm.runInContext(h.slice(h.indexOf('const spareEl='),h.inde
  await c.dailyMix();assert.equal(plays.length,1);
  global.window={};global.localStorage={getItem:()=>null};
  const client=new Function(fs.readFileSync('app/music.js','utf8')+';return DCT')();
- global.fetch=async()=>new Response(fs.readFileSync('/tmp/test.flac'),{headers:{'Content-Range':'bytes 0-63/100000'}});
+ const flac=fs.readFileSync('/tmp/test.flac'),sr=(flac[18]<<12)|(flac[19]<<4)|(flac[20]>>4),samples=((flac[21]&0xf)*2**32)+flac.readUInt32BE(22),total=Math.round((samples/sr)*100000);
+ global.fetch=async()=>new Response(flac,{headers:{'Content-Range':'bytes 0-63/'+total}});
  assert.match(await client.verify(url),/16 bit · 44.1 kHz · ~800 kbps avg/);
  console.log('PASS crossfade, gapless handoff, monthly stats, daily mix and FLAC bitrate')
 })()
