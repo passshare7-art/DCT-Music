@@ -772,7 +772,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
 #setup h1{font-size:2.2rem;margin-bottom:.7em}#setup button,#setup input{color:white;background:#292c39;padding:.75em 1em;border:0;border-radius:.7em;margin:.25em;font:inherit}
 #setup input{width:65%}#setup :focus{outline:3px solid white;background:#ce244c}#qr{float:right;margin-left:2rem}#qr img{width:24vw;image-rendering:pixelated}
 #setup p{margin:1em 0;color:#d3d4dd}#setup #providers{clear:both;padding-top:1rem}
-</style><script src="qrcode.js"></script><script src="music.js"></script><style>
+</style><script src="qrcode.js"></script><script src="music.js"></script><script src="updates.js"></script><style>
 /* The transport belongs to the app shell, outside the routed view. */
 #dock{flex:none;margin:0 4vw 2.6vh;padding:1vh 1.6vw 1vh 1vw;display:flex;align-items:center;position:relative;color:white;
  background:linear-gradient(170deg,#ffffff20,transparent 54%,#ffffff0a),radial-gradient(ellipse at 10% 90%,rgba(var(--tint,194,104,93),.33),transparent 68%),rgba(22,20,31,.94);
@@ -1156,6 +1156,7 @@ button,a[href],.trk,.qi,.seek input{cursor:pointer}
     <p class="acct" id="acct"></p>
     <div class="qbtns">
       <button type="button" id="manage">Add-ons &amp; QR</button>
+      <button type="button" id="check-update">Check for Updates</button>
       <button type="button" data-act="settings-close">Done</button>
     </div>
   </div>
@@ -3036,7 +3037,7 @@ function openSettings() {
   if ($('#settings').hidden) { rememberFocus('settings'); pushOv('settings'); }
   $('#settings').hidden = false;
   paintQuality(); paintSkip();
-  $('#acct').textContent = 'DCT Music   /   '+DCT.addons.length+' sources   /   Guest';
+  $('#acct').textContent = 'DCT Music '+Updates.current+'   /   '+DCT.addons.length+' sources   /   Guest';
   setTheme(theme);
   fitPanel($('#settings'));
   const b = $('#seg-theme button.on') || $('#settings [data-act="settings-close"]'); if (b) b.focus();
@@ -3988,9 +3989,11 @@ window.addEventListener('keydown',e=>{
 DCT.get('stars').forEach(t=>stars.add(t.id));
 
 
+$("#check-update").onclick=()=>Updates.check(true);
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
   restoreSession();syncModes(); paintMeta(); loadRadios();
+  setTimeout(()=>Updates.check(),2500);
   route();
   if (TV) setTimeout(() => { const f = $('#nav a.on') || $('#nav a'); if (f) f.focus(); }, 60);
 }

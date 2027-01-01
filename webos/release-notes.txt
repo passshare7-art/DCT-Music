@@ -1,0 +1,1 @@
+Check for updates at launch or in Settings. Review release notes, install with Homebrew Channel, or postpone prompts for a day. A phone download QR is available if installation cannot be confirmed.
