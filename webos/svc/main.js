@@ -24,12 +24,13 @@ function fetchText(p,hops){
     r.destroy();try{resolve(fetchText(Object.assign({},p,{url:new URL(r.headers.location,u).href}),hops+1))}catch(e){reject(e)}return
    }
    if(r.statusCode>=300){reject(Error('HTTP '+r.statusCode));r.destroy();return}
+   const finishProbe=()=>({hex:Buffer.concat(chunks).slice(0,64).toString('hex'),bytes:Number((r.headers['content-range']||'').split('/')[1]||(r.statusCode===200?r.headers['content-length']:0))||0});
    let n=0,chunks=[];
    r.on('error',reject).on('data',c=>{
-    if(p.probe){chunks.push(c.slice(0,64));if((n+=c.length)>=38){resolve(Buffer.concat(chunks).slice(0,64).toString('hex'));r.destroy()}return}
+    if(p.probe){chunks.push(c.slice(0,64));if((n+=c.length)>=38){resolve(finishProbe());r.destroy()}return}
     if((n+=c.length)>6000000){reject(Error());r.destroy();return}
     chunks.push(c)
-   }).on('end',()=>resolve(Buffer.concat(chunks).toString(p.probe?'hex':'utf8')))
+   }).on('end',()=>resolve(p.probe?finishProbe():Buffer.concat(chunks).toString('utf8')))
   });
   req.on('error',reject);req.setTimeout(12000,()=>req.destroy(Error()));req.end(p.body||undefined)
  })

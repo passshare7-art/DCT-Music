@@ -25,7 +25,7 @@ async function request(url,body,probe=false){
  if(!r.ok)throw Error('HTTP '+r.status);
  if(!probe)return await r.text();
  const reader=r.body.getReader(),chunk=await reader.read();reader.cancel();
- return Array.from(chunk.value.slice(0,64),x=>x.toString(16).padStart(2,'0')).join('')
+ return {hex:Array.from(chunk.value.slice(0,64),x=>x.toString(16).padStart(2,'0')).join(''),bytes:Number((r.headers.get('content-range')||'').split('/')[1]||(r.status===200?r.headers.get('content-length'):0))||0}
  }finally{clearTimeout(timer)}
 }
 const json=async u=>JSON.parse(await request(u));
@@ -213,10 +213,10 @@ function savePick(original,track){
 }
 let warm;
 function config(){return tier()+'|'+addons.filter(a=>a.on).map(a=>a.key).join(',')}
-function preload(t){
+async function preload(t){
  if(!t||t.radio||!t.title||!addons.some(a=>a.on))return;
  const job={t,config:config(),until:Date.now()+35000};warm=job;
- job.ready=lookupStream(t,x=>job.hit=x).catch(()=>null)
+ job.ready=lookupStream(t,x=>job.hit=x).catch(()=>null);return job.ready
 }
 async function resolve(t,onMatch,stage,skip=[]){
  const job=warm;warm=null;
@@ -254,12 +254,26 @@ async function lookupStream(t,onMatch,stage,skip=[]){
  }
  throw Error(issue)
 }
-async function verify(u){
- const h=await request(u,null,true);
- if(h.startsWith('664c6143')&&h.length>=44&&(parseInt(h.slice(8,10),16)&127)===0){
- const n=parseInt(h.slice(36,44),16);return 'FLAC · '+(1+((n>>4)&31))+' bit · '+(n>>>12)/1000+' kHz'
- }
- return ''
+async function verify(u,duration=0){
+ const info=await request(u,null,true),h=info.hex||info;
+ if(typeof h!=='string')return '';
+ let label='';
+ if(h.startsWith('664c6143')&&h.length>=52&&(parseInt(h.slice(8,10),16)&127)===0){
+  const n=parseInt(h.slice(36,44),16),rate=n>>>12,samples=parseInt(h.slice(43,52),16);
+  if(!rate)return '';
+  if(samples)duration=samples/rate;
+  label='FLAC · '+(1+((n>>4)&31))+' bit · '+rate/1000+' kHz'
+ }else if(h.startsWith('4f676753'))label=h.includes('4f70757348656164')?'Opus':h.includes('766f72626973')?'Vorbis':'Ogg';
+ else if(h.startsWith('52494646')&&h.slice(16,24)==='57415645'){
+  label='WAV';
+  if(h.slice(24,32)==='666d7420'&&h.length>=72){
+   const le=(i,n)=>parseInt(h.slice(i,i+n).match(/../g).reverse().join(''),16);
+   label+=' · '+le(68,4)+' bit · '+le(48,8)/1000+' kHz'
+  }
+ }else if(h.slice(8,16)==='66747970')label='MP4 container';
+ else if(/^ff(f|e)[ab23]/.test(h))label='MP3';
+ if(label&&info.bytes>0&&duration>0&&isFinite(duration))label+=' · ~'+Math.round(info.bytes*8/duration/1000)+' kbps avg';
+ return label
 }
 const home=['recent','newest','frequent','random'];
 // Session-only official TV device flow. Private library is never persisted.

@@ -10,7 +10,7 @@ m.addons.push({on:true,key:'fixture',url:'https://test.invalid/manifest.json'});
 global.fetch=async()=>Response.json({tracks:[{...track,id:'1',duration:'3:40'}]});
 assert(m.match(track,{...track,title:'Arijit Singh - Gehra Hua (Official Video)'}));
 assert.equal(m.match(track,{...track,title:'Gehra Hua Remix'}),0);
-const ctx={window:el(),document:{createElement:el},$,P:{i:0,queue:[track]},cur:()=>track,DCT:m,loadAt:i=>loaded=i,setNP(){},sliders:[slider],clocks:[],dur:()=>200,setSeek(){},scheduleProgress(){},clearTimeout,setTimeout,dragging:false,dragT:null,dctSeq:1,dctLoading:false,dctFailed:false,audio:{set currentTime(t){writes.push(t)}},fmt:String};
+const ctx={listenAudio:()=>{},window:el(),document:{createElement:el},$,P:{i:0,queue:[track]},cur:()=>track,DCT:m,loadAt:i=>loaded=i,setNP(){},sliders:[slider],clocks:[],dur:()=>200,setSeek(){},scheduleProgress(){},clearTimeout,setTimeout,dragging:false,dragT:null,dctSeq:1,dctLoading:false,dctFailed:false,audio:{set currentTime(t){writes.push(t)}},fmt:String};
 function run(a,b){assert(html.includes(a));vm.runInNewContext(html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a))),ctx)}
 run('let pendingSeek=','audio.volume = Math.max');
 events.pointerdown();for(let i=0;i<=500;i++){slider.value=i;events.input()}

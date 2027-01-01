@@ -24,7 +24,7 @@ const run=(k,payload={})=>new Promise(resolve=>methods[k]({payload,respond:r=>re
  await run('close',p);
  let saved,events={},P={queue:[{id:'private:1',title:'Private'},{id:'2',title:'A',direct:'https://secret.invalid',duration:200},{id:'3',title:'B'}],i:1};
  const el={addEventListener:(k,f)=>events[k]=f},audio={...el,currentTime:85};
- const c={P,cur:()=>P.queue[P.i],store:{set:(k,v)=>saved=v,get:()=>saved},audio,window:el,document:el,DCT:{remember:t=>t},dctLoading:false,dctFailed:false,dctSeq:3,$:()=>({}),fmt:String,dur:()=>200};
+ const c={listenAudio:el.addEventListener,P,cur:()=>P.queue[P.i],store:{set:(k,v)=>saved=v,get:()=>saved},audio,window:el,document:el,DCT:{remember:t=>t},dctLoading:false,dctFailed:false,dctSeq:3,$:()=>({}),fmt:String,dur:()=>200};
  vm.createContext(c);vm.runInContext(source.slice(source.indexOf('let resumeSong='),source.indexOf('function stopPair()')),c);
  c.saveSession();assert(!/secret|Private/.test(JSON.stringify(saved)));P.queue=[];c.restoreSession();assert.equal(P.queue.length,2);assert.equal(c.cur().title,'A');
  audio.currentTime=0;vm.runInContext('resumeTicket=3',c);events.loadedmetadata();assert.equal(audio.currentTime,85);

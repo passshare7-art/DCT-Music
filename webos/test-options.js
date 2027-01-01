@@ -6,7 +6,7 @@ function client(){return new Function(fs.readFileSync('app/music.js','utf8')+';r
 const song=title=>({id:title,title,artist:'Singer'}),seed=song('Start');
 const P={queue:[seed],i:0},nodes={},element=()=>({focus:noop,appendChild(b){this.firstChild=b}});
 let timer,paused=false,loaded=-1,actions;
-const c={P,cur:()=>P.queue[P.i],noteSongs:noop,toast:noop,renderQueue:noop,loadAt:i=>loaded=i,document:{createElement:element},$:k=>nodes[k]||(nodes[k]=element()),autoEpoch:0,sleepStopped:false,audio:{pause(){paused=true}},setTimeout:(f,d)=>timer={f,d},clearTimeout:()=>timer=null,api:async()=>({searchResult3:{song:[seed,song('New'),song('New'),{...song('Other'),artist:'Else'}]}})};
+const c={listenAudio:noop,P,cur:()=>P.queue[P.i],noteSongs:noop,toast:noop,renderQueue:noop,loadAt:i=>loaded=i,document:{createElement:element},$:k=>nodes[k]||(nodes[k]=element()),autoEpoch:0,sleepStopped:false,audio:{pause(){paused=true}},setTimeout:(f,d)=>timer={f,d},clearTimeout:()=>timer=null,api:async()=>({searchResult3:{song:[seed,song('New'),song('New'),{...song('Other'),artist:'Else'}]}})};
 vm.runInNewContext(html.slice(html.indexOf('let choiceId='),html.indexOf('function onKeyDown')),c);
 c.menu=(title,items)=>actions=Object.fromEntries(items);
 (async()=>{
