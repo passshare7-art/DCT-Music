@@ -114,13 +114,14 @@ method('pair',(p={})=>new Promise((resolve,reject)=>{
 }));
 method('google',p=>new Promise((ok,no)=>{
  const query=require('querystring'),form={device:{client_id:p.client,scope:'https://www.googleapis.com/auth/youtube.readonly'},token:{client_id:p.client,client_secret:p.secret,device_code:p.code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'},revoke:{token:p.token}};
- const paths={device:'/device/code',token:'/token',revoke:'/revoke'};
- const api=['playlists','playlistItems'].includes(p.action);
+ form.refresh={client_id:p.client,client_secret:p.secret,refresh_token:p.refresh,grant_type:'refresh_token'};
+ const paths={refresh:'/token',device:'/device/code',token:'/token',revoke:'/revoke'};
+ const api=['channels','videos','playlists','playlistItems'].includes(p.action);
  if(!api&&!Object.keys(paths).includes(p.action))throw Error();
  const params={part:'snippet',maxResults:50,pageToken:p.page||undefined};
  if(!p.page)delete params.pageToken;
- if(p.action==='playlists')params.mine='true';else if(api)params.playlistId=p.query.playlistId;
+ if(p.action==='playlists'||p.action==='channels')params.mine='true';else if(p.action==='videos')params.myRating='like';else if(api)params.playlistId=p.query.playlistId;
  const r=https.request({hostname:api?'www.googleapis.com':'oauth2.googleapis.com',path:api?'/youtube/v3/'+p.action+'?'+query.stringify(params):paths[p.action],method:api?'GET':'POST',headers:api?{Authorization:'Bearer '+p.token}:{'Content-Type':'application/x-www-form-urlencoded'}},res=>{
- let body='';res.on('data',c=>body+=c).on('end',()=>{try{const o=JSON.parse(body||'{}');delete o.refresh_token;ok(o)}catch(e){no(e)}})
+ let body='';res.on('data',c=>body+=c).on('end',()=>{try{const o=JSON.parse(body||'{}');if(api||!['token','refresh'].includes(p.action))delete o.refresh_token;ok(o)}catch(e){no(e)}})
  });r.on('error',no);r.setTimeout(12000,()=>r.destroy(Error()));r.end(api?undefined:query.stringify(form[p.action]))
 }));

@@ -1,9 +1,9 @@
-# DCT Music for LG webOS · 0.1.14 experimental
+# DCT Music for LG webOS · 0.1.15 experimental
 Standalone app com.dct.music and companion service com.dct.music.bridge. No CloudStream or Navidrome login. Uses adapted Couchtunes UI under MIT. See app/LICENSE and app/NOTICE.txt. Independent of the CloudStream v4 release.
 
 Install the IPK via webOS Dev Manager on a developer-enabled test TV. Open Settings → Add-ons & QR. Enter a complete HTTPS manifest or public YouTube playlist URL. Pair phone allows a one-time three-minute transfer with confirmation on TV. LAN HTTP is unencrypted. Only use on a trusted network and enter sensitive URLs directly on TV. Configuration and recent tracks are in localStorage, unencrypted. No source credentials included. Search sends terms to enabled add-ons and YouTube Music. Lyric lookup sends track details to LRCLIB.
 
-Guest discovery uses the unofficial YouTube Music web interface, which can change. Optional Google TV device flow needs your registered TV client credentials, entered directly on TV. Session-only, reconnect after restart. No personalized Home or Supermix. Disconnect attempts revocation. The library can show YouTube playlists and likes when permitted.
+Guest discovery uses the unofficial YouTube Music web interface, which can change. Optional Google TV device flow needs your registered TV client credentials, entered directly on TV. Uses encrypted local authorization when supported. Otherwise reconnect after restart. No personalized Home or Supermix. Disconnect attempts revocation. The library can show YouTube playlists and likes when permitted.
 
 Experimental compatibility subset for JSON manifest/search/stream and catalog.json over HTTPS. No DRM, custom-header playback, signed player protocols, JS add-ons, HLS quality selection or audio transcoding. Matching and FLAC STREAMINFO inspection are best effort. No bit-perfect output claim. No playback rights included.
 
@@ -39,3 +39,12 @@ Up next → Options → Track transitions offers Standard (default), experimenta
 Checks the standalone branch latest.json at launch and via Settings → Check for Updates. Update Now requests a verified IPK installation through Homebrew Channel. Remind Me Later suppresses launch prompts for 24 hours. If the install cannot be confirmed, check the installed version before using the download QR. This release needs one manual installation on older versions.
 
 For a release, bump app/appinfo.json, svc/package.json, app/updates.js and build.sh together, update release-notes.txt and run bash build.sh. Publish the generated IPK, latest.json and SHA256SUMS together on webos-standalone.
+
+### 0.1.15
+Open Settings → Accounts, Add-ons & QR → Accounts & Sync. Enable YouTube Data API v3 in your Google Cloud project and configure OAuth consent (include your account as a test user when applicable). Create a TVs and Limited Input devices client. Enter its ID and client secret on the TV, select Connect, scan the Google authorization QR and enter the displayed code on the phone. Never enter your Google password in DCT Music. No shared OAuth credentials ship with this build.
+
+The app requests youtube.readonly. It refreshes your own playlist list on startup and every 30 minutes while visible. Sync now refreshes immediately. Open Library → Playlists to load entries on demand. Liked music filters the API's rated videos for music category 10, which can differ from the YouTube Music library. No two-way editing, Supermix or Spotify sync. Your enabled audio sources still determine playback.
+
+When supported, credentials are stored locally using AES-GCM with a non-exportable key in the same app's IndexedDB. This is not a hardware keystore and cannot protect against a compromised app or rooted system. Without suitable storage the TV reports Session only. Private playlists stay in memory. A paired phone can see the active title and queue. Disconnect removes the local grant and attempts Google revocation. If needed, remove authorization at https://myaccount.google.com/connections. Expired or revoked grants require reconnecting.
+
+Node test-account.js simulates Google and IndexedDB using real Web Crypto. browser-account.js is an optional Chromium/Playwright integration check with fixture credentials.

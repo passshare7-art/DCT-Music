@@ -204,7 +204,7 @@ function artwork(id,size=480){
  return u.href
 }
 function savePick(original,track){
- if(!original.id||!track.id||!track.source||/https?:/i.test(original.id+track.id))return false;
+ if(/^private:/.test(original.id)||!original.id||!track.id||!track.source||/https?:/i.test(original.id+track.id))return false;
  try{
  const rows=get('picks').filter(r=>r.from!==original.id);
  rows.unshift({from:original.id,to:track.id,source:track.source});
@@ -276,54 +276,119 @@ async function verify(u,duration=0){
  return label
 }
 const home=['recent','newest','frequent','random'];
-// Session-only official TV device flow. Private library is never persisted.
+let auth=null,expiry=0,renewing=null,persisted=false,channel='',lastSync=0;
+function account(){return {connected:!!auth||!!googleToken,persisted,channel,lastSync}}
+async function saveAuth(n){
+ persisted=false;
+ if(!auth||!auth.refresh)return;
+ try{
+  await AccountVault.write(auth,()=>n===googleSession);
+  if(n===googleSession)persisted=true
+ }catch(e){}
+}
+async function authorize(result,n){
+ if(n!==googleSession)throw Error('Cancelled');
+ if(!result.access_token){
+  if(result.error==='invalid_grant')await disconnect(false);
+  throw Error('Reconnect YouTube')
+ }
+ googleToken=result.access_token;expiry=Date.now()+Math.max(1,(Number(result.expires_in)||3600)-90)*1000;
+ if(result.refresh_token){auth.refresh=result.refresh_token;await saveAuth(n)}
+}
+async function ensureToken(){
+ if(googleToken&&Date.now()<expiry)return;
+ if(!auth||!auth.refresh)throw Error('Reconnect YouTube');
+ if(!renewing){
+  const n=googleSession;
+  const pending=google({action:'refresh',...auth}).then(result=>authorize(result,n));
+  renewing=pending;
+  try{await pending}finally{if(renewing===pending)renewing=null}
+ }else await renewing
+}
+async function syncAccount(){
+ const n=googleSession;
+ const [profile,all]=await Promise.all([pages('channels',{}),pages('playlists',{})]);
+ if(n!==googleSession)throw Error('Cancelled');
+ channel=profile[0]&&profile[0].snippet.title||'YouTube';
+ for(const id of songs.keys())if(id.startsWith('g:'))songs.delete(id);
+ googleLists=[{id:'g:LL',name:'Liked music',title:'Liked music'},...all.map(x=>({id:'g:'+x.id,name:x.snippet.title,title:x.snippet.title,coverArt:safe(bestThumbnail(x.snippet.thumbnails))}))];
+ googleLists.forEach(remember);lastSync=Date.now()
+}
+async function restoreAccount(){
+ const n=googleSession;
+ let value;
+ try{value=await AccountVault.read()}catch(e){return false}
+ if(!value||n!==googleSession||auth)return false;
+ auth=value;persisted=true;
+ await syncAccount();return true
+}
+
 let googleToken='',googleSession=0,googleLists=[],googleTracks=new Map();
 async function google(p){return call('google',p)}
 async function signIn(client,secret,notify){
- if(googleToken)throw Error('Disconnect first');const session=++googleSession;
+ if(auth||googleToken)throw Error('Disconnect first');const session=++googleSession;
  const info=await google({action:'device',client});
- if(!info.device_code)throw Error('Device approval unavailable');
+ if(session!==googleSession||!info.device_code)throw Error('Device approval unavailable');
  const expires=Date.now()+info.expires_in*1000;
  notify(info.verification_url||info.verification_uri,info.user_code);
  let interval=Math.max(info.interval||5,5);
  while(Date.now()<expires&&session===googleSession){
   await new Promise(done=>setTimeout(done,interval*1000));
-  if(session!==googleSession)return;
+  if(session!==googleSession)throw Error('Cancelled');
   const result=await google({action:'token',client,secret,code:info.device_code});
-  if(session!==googleSession)return;
+  if(session!==googleSession)throw Error('Cancelled');
   if(result.error==='slow_down'){interval+=5;continue}
   if(result.error==='authorization_pending')continue;
   if(!result.access_token)throw Error('Authorization failed');
-  googleToken=result.access_token;
-  const all=await pages('playlists',{mine:'true'});
-  if(session!==googleSession)return;
-  googleLists=[{id:'g:LL',name:'Liked videos',title:'Liked videos'},...all.map(x=>({id:'g:'+x.id,name:x.snippet.title,title:x.snippet.title,coverArt:safe(bestThumbnail(x.snippet.thumbnails))}))];
-  googleLists.forEach(remember);return
+  auth={client,secret};
+  await authorize(result,session);
+  await syncAccount();return
  }
  throw Error('Authorization expired')
 }
 async function pages(resource,query){
  let page='',rows=[],session=googleSession;
  do{
- const data=await google({action:resource,token:googleToken,query,page});
+ await ensureToken();
+ if(session!==googleSession)throw Error('Cancelled');
+ let data=await google({action:resource,token:googleToken,query,page});
+ if(data.error&&data.error.code===401&&session===googleSession){
+  expiry=0;await ensureToken();
+  if(session!==googleSession)throw Error('Cancelled');
+  data=await google({action:resource,token:googleToken,query,page})
+ }
  if(data.error||session!==googleSession)throw Error('Reconnect YouTube');
  rows.push(...data.items);page=data.nextPageToken
  }while(page&&rows.length<5000);
  return rows
 }
 async function personal(id){
+ const n=googleSession;
+ if(id==='g:LL'){
+  const liked=await pages('videos',{});
+  if(n!==googleSession)return [];
+  return liked.filter(x=>x.snippet&&String(x.snippet.categoryId)==='10').map(x=>{
+   const s=x.snippet;
+   return remember({id:'private:'+x.id,title:s.title,name:s.title,artist:(s.channelTitle||'').replace(/ - Topic$/,''),coverArt:safe(bestThumbnail(s.thumbnails))})
+  })
+ }
  const rows=await pages('playlistItems',{playlistId:id.slice(2)});
+ if(n!==googleSession)return [];
  return rows.filter(x=>x.snippet.resourceId.videoId).map(x=>{
  const s=x.snippet,t={id:'private:'+s.resourceId.videoId,title:s.title,name:s.title,artist:(s.videoOwnerChannelTitle||'').replace(/ - Topic$/,''),coverArt:safe(bestThumbnail(s.thumbnails))};
  googleTracks.set(t.id,t);return remember(t)
  })
 }
-async function disconnect(){
+async function disconnect(revoke=true){
  recentMatches.clear();
- const token=googleToken;googleToken='';googleSession++;
+ const token=auth&&auth.refresh||googleToken,wasSaved=persisted;
+ googleToken='';googleSession++;auth=null;expiry=0;renewing=null;persisted=false;channel='';lastSync=0;warm=null;
  googleLists=[];googleTracks.clear();
  for(const id of songs.keys())if(/^(g:|private:)/.test(id))songs.delete(id);
- if(token)await google({action:'revoke',token})
+ let failed=false;
+ try{await AccountVault.clear()}catch(e){failed=wasSaved}
+ if(revoke&&token)try{const result=await google({action:'revoke',token});if(result.error)failed=true}catch(e){failed=true}
+ if(failed)throw Error('Disconnect incomplete')
 }
 
 const diagnostics={};
@@ -382,5 +447,5 @@ async function api(method,p={}){
  }
  return {}
 }
-return {preload,savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
+return {account,syncAccount,restoreAccount,preload,savePick,alternatives,prepare,artwork,india,diagnostics,retry,signIn,disconnect,api,install,call,addons,resolve,verify,safe,get,put,remember,match}
 })();

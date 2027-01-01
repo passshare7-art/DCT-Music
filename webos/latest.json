@@ -1,6 +1,6 @@
 {
   "id": "com.dct.music",
-  "version": "0.1.14",
-  "sha256": "0a95f1360f7423a83e37e9176746234e92c31987e0771d8bcc2b1f7dce8872b6",
-  "notes": "Check for updates at launch or in Settings. Review release notes, install with Homebrew Channel, or postpone prompts for a day. A phone download QR is available if installation cannot be confirmed."
+  "version": "0.1.15",
+  "sha256": "e3052409d243771dc2839e7e3af44fe06f156e8c31bb9800aff782cbc4f3b109",
+  "notes": "Accounts & Sync adds YouTube QR approval, encrypted sign-in on supported TVs, playlist refresh, Liked music and Disconnect. Requires a Google TV OAuth client."
 }

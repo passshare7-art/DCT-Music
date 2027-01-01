@@ -772,7 +772,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:2rem
 #setup h1{font-size:2.2rem;margin-bottom:.7em}#setup button,#setup input{color:white;background:#292c39;padding:.75em 1em;border:0;border-radius:.7em;margin:.25em;font:inherit}
 #setup input{width:65%}#setup :focus{outline:3px solid white;background:#ce244c}#qr{float:right;margin-left:2rem}#qr img{width:24vw;image-rendering:pixelated}
 #setup p{margin:1em 0;color:#d3d4dd}#setup #providers{clear:both;padding-top:1rem}
-</style><script src="qrcode.js"></script><script src="music.js"></script><script src="updates.js"></script><style>
+</style><script src="qrcode.js"></script><script src="vault.js"></script><script src="music.js"></script><script src="updates.js"></script><style>
 /* The transport belongs to the app shell, outside the routed view. */
 #dock{flex:none;margin:0 4vw 2.6vh;padding:1vh 1.6vw 1vh 1vw;display:flex;align-items:center;position:relative;color:white;
  background:linear-gradient(170deg,#ffffff20,transparent 54%,#ffffff0a),radial-gradient(ellipse at 10% 90%,rgba(var(--tint,194,104,93),.33),transparent 68%),rgba(22,20,31,.94);
@@ -980,7 +980,7 @@ button,a[href],.trk,.qi,.seek input{cursor:pointer}
 </div>
 
 <div id="setup" hidden><div id="qr"></div><h1>Music sources</h1><button id="pair">Pair phone</button><button id="remote">Phone remote</button><button id="dismiss">Done</button>
-<p id="report"></p><input type="password" autocomplete="off" id="link" placeholder="HTTPS manifest or YouTube playlist URL"><button id="apply">Install / import</button><div id="providers"></div><p>YouTube · session only · requires Google TV OAuth credentials</p><input id="cid" placeholder="TV client ID" autocomplete="off"><input id="cs" type="password" autocomplete="off" placeholder="TV client secret"><button id="connect">Connect</button><button id="disconnect">Disconnect</button></div>
+<p id="report"></p><input type="password" autocomplete="off" id="link" placeholder="HTTPS manifest or YouTube playlist URL"><button id="apply">Install / import</button><div id="providers"></div><h2>Accounts &amp; Sync</h2><p id="account-status"></p><input id="cid" placeholder="TV client ID" autocomplete="off"><input id="cs" type="password" autocomplete="off" placeholder="TV client secret"><button id="connect">Connect</button><button id="sync">Sync now</button><button id="disconnect">Disconnect</button></div>
 <!-- Quit -->
 <div id="quit" class="overlay modal quit" hidden>
   <div class="panel" role="alertdialog" aria-label="Quit DCT Music" aria-describedby="quit-msg">
@@ -1155,7 +1155,7 @@ button,a[href],.trk,.qi,.seek input{cursor:pointer}
     </div>
     <p class="acct" id="acct"></p>
     <div class="qbtns">
-      <button type="button" id="manage">Add-ons &amp; QR</button>
+      <button type="button" id="manage">Accounts, Add-ons &amp; QR</button>
       <button type="button" id="check-update">Check for Updates</button>
       <button type="button" data-act="settings-close">Done</button>
     </div>
@@ -3935,7 +3935,32 @@ function stopPair(){
  $('#qr').textContent='';
 }
 function hideSetup(){stopPair();box.hidden=true;$('#link').value='';$('#cs').value='';$('#manage').focus()}
+let loggingIn=false,syncBusy=false;
+function paintAccount(){
+ const a=DCT.account();
+ $('#account-status').textContent=a.connected?[(a.channel||'YouTube'),a.persisted?'Remembered on this TV':'Session only',a.lastSync?'Last sync '+new Date(a.lastSync).toLocaleString():'Sync needed'].join(' · '):'YouTube · Read-only · Enter Google TV OAuth credentials once. Disconnect to remove access.';
+ for(const id of ['cid','cs','connect'])$('#'+id).hidden=a.connected;
+ for(const id of ['sync','disconnect'])$('#'+id).hidden=!a.connected&&!loggingIn;
+ $('#disconnect').textContent=loggingIn?'Cancel sign-in':'Disconnect';
+ $('#connect').disabled=loggingIn;$('#sync').disabled=loggingIn||syncBusy
+}
+async function refreshLibrary(manual=false,restore=false){
+ if(syncBusy||loggingIn||(!restore&&!DCT.account().connected))return;
+ syncBusy=true;paintAccount();
+ if(manual)report('Syncing YouTube…');
+ try{
+  if(restore){if(!await DCT.restoreAccount())return}
+  else await DCT.syncAccount();
+  if(manual)report('Synced · Library → Playlists');
+  if(manual||!location.hash||/^#\/(listen|library)/.test(location.hash))route()
+ }catch(e){
+  const msg=DCT.account().connected?'Sync unavailable. Check connection or disconnect and reconnect.':'YouTube access expired. Sign in again.';
+  if(manual)report(msg);else toast(msg)
+ }finally{syncBusy=false;paintAccount()}
+}
+$('#sync').onclick=()=>refreshLibrary(true);
 function showSetup(){
+ paintAccount();
  box.hidden=false;report('Add a source to play tracks. Links are stored locally on this TV.');
  const area=$('#providers');area.textContent='';
  DCT.addons.forEach((a,i)=>{
@@ -3948,14 +3973,18 @@ function showSetup(){
 }
 $('#connect').onclick=async()=>{
  stopPair();const client=$('#cid').value.trim(),secret=$('#cs').value.trim();$('#cs').value='';
- if(!client)return report('Enter your Google TV client ID first.');
+ if(!client||!secret)return report('Enter both TV OAuth credentials from Google Cloud. Never enter a password.');
+ if(loggingIn||syncBusy)return report('Please wait for sync to finish.');
+ loggingIn=true;paintAccount();$('#disconnect').focus();
  report('Requesting Google sign-in…');
  try{await DCT.signIn(client,secret,(url,code)=>{report('Open '+url+' and enter '+code);
  if(/^https:\/\/(www\.)?google\.com\//.test(url)){const qr=qrcode(0,'M');qr.addData(url);qr.make();$('#qr').innerHTML=qr.createImgTag(6,24)}});
- stopPair();report('Connected for this session. Open Library → Playlists.');route()
- }catch(e){stopPair();report('Google sign-in failed. Check TV client credentials and YouTube API access.')}
+ stopPair();$('#cid').value='';report('Connected · Library → Playlists');route()
+ }catch(e){stopPair();report(DCT.account().connected?'Connected. Try Sync now.':'Sign-in failed. Check TV credentials and YouTube Data API access.')}
+ finally{loggingIn=false;paintAccount()}
 };
-$('#disconnect').onclick=async()=>{try{await DCT.disconnect()}finally{location.reload()}};
+$('#disconnect').onclick=async()=>{disconnectPhone();stopPair();
+ try{await DCT.disconnect();location.reload()}catch(e){paintAccount();report('Disconnect incomplete. Remove app access in your Google account and clear TV app data.')}};
 $('#manage').onclick=showSetup;$('#dismiss').onclick=hideSetup;
 $('#apply').onclick=async()=>{
  report('Checking link…');
@@ -3981,7 +4010,7 @@ $('#pair').onclick=async()=>{
 window.addEventListener('keydown',e=>{
  if(box.hidden)return;e.stopImmediatePropagation();
  if(isBackKey(e)){e.preventDefault();hideSetup();return}
- const els=Array.from(box.querySelectorAll('input,button')),i=els.indexOf(document.activeElement);
+ const els=Array.from(box.querySelectorAll('input,button')).filter(el=>!el.hidden&&!el.disabled),i=els.indexOf(document.activeElement);
  if(e.key.startsWith('Arrow')&&!(els[i]===$('#link')&&['ArrowLeft','ArrowRight'].includes(e.key))){
  e.preventDefault();els[(i+els.length+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1))%els.length].focus()
  }
@@ -3993,6 +4022,8 @@ $("#check-update").onclick=()=>Updates.check(true);
 function start() {
   $('#login').hidden = true; $('#app').hidden = false;
   restoreSession();syncModes(); paintMeta(); loadRadios();
+  refreshLibrary(false,true);
+  setInterval(()=>{if(!document.hidden&&DCT.account().connected)refreshLibrary()},30*60000);
   setTimeout(()=>Updates.check(),2500);
   route();
   if (TV) setTimeout(() => { const f = $('#nav a.on') || $('#nav a'); if (f) f.focus(); }, 60);
